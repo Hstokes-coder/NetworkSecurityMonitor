@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}Dashboard{% endblock %}
+{% block heading %}Security Overview{% endblock %}
+
+{% block content %}
+<section class="stats" aria-label="Key metrics">
+  {% for s in stats %}
+  <div class="card stat stat-{{ s.tone }}">
+    <span class="stat-label">{{ s.label }}</span>
+    <span class="stat-value">{{ s.value }}</span>
+  </div>
+  {% endfor %}
+</section>
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head">
+      <h2>Recent Findings</h2>
+      <a class="link" href="{% url 'monitor:findings' %}">View all →</a>
+    </div>
+    {% if recent_findings %}
+      <table class="table">
+        <thead><tr><th>Finding</th><th>Source IP</th><th>Risk</th><th>Status</th></tr></thead>
+        <tbody>
+        {% for f in recent_findings %}
+          <tr><td>{{ f.title }}</td><td class="mono">{{ f.source_ip }}</td>
+              <td><span class="badge risk-{{ f.risk|lower }}">{{ f.risk }}</span></td><td>{{ f.status }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <div class="empty">
+        <p><strong>No findings yet.</strong></p>
+        <p>Upload a CSV network log to begin analysis.</p>
+        <a class="btn" href="{% url 'monitor:logs' %}">Upload logs</a>
+      </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Findings by Risk Level</h2></div>
+    <ul class="risk-list">
+      {% for r in risk_breakdown %}
+      <li>
+        <span class="badge risk-{{ r.level|lower }}">{{ r.level }}</span>
+        <span class="risk-count">{{ r.count }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endblock %}

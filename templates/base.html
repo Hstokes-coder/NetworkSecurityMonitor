@@ -1,0 +1,42 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · Network Security Monitor</title>
+  <link rel="stylesheet" href="{% static 'css/main.css' %}">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar" aria-label="Primary">
+      <a class="brand" href="{% url 'monitor:dashboard' %}">
+        <svg class="brand-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>NetSec Monitor</span>
+      </a>
+      {% with name=request.resolver_match.url_name %}
+      <nav class="nav">
+        <a href="{% url 'monitor:dashboard' %}" class="{% if name == 'dashboard' %}active{% endif %}">Dashboard</a>
+        <a href="{% url 'monitor:logs' %}" class="{% if name == 'logs' %}active{% endif %}">Network Logs</a>
+        <a href="{% url 'monitor:findings' %}" class="{% if name == 'findings' %}active{% endif %}">Findings</a>
+        <a href="{% url 'monitor:ip_reputation' %}" class="{% if name == 'ip_reputation' %}active{% endif %}">IP Reputation</a>
+        <a href="{% url 'monitor:reports' %}" class="{% if name == 'reports' %}active{% endif %}">Reports</a>
+      </nav>
+      {% endwith %}
+      <p class="sidebar-foot">Authorized lab data only</p>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <h1>{% block heading %}Security Overview{% endblock %}</h1>
+        <span class="status-pill"><span class="dot"></span>Monitoring</span>
+      </header>
+      <main class="content">
+        {% if messages %}
+          <ul class="messages">{% for m in messages %}<li class="msg-{{ m.tags }}">{{ m }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+</body>
+</html>

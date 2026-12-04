@@ -1,0 +1,26 @@
+# Python / virtualenv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+
+# Secrets — never commit
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Django
+db.sqlite3
+staticfiles/
+media/
+*.log
+
+# Uploaded network logs (only commit curated sample data under sample_data/)
+uploads/
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
