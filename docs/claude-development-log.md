@@ -289,12 +289,76 @@ worker processes in production, a shared cache must be configured (Phase 6).
 
 ---
 
+## Phase 4: MCP Server (2026-12-03)
+
+### Proposal and developer decisions
+
+Claude proposed five tools, the stdio transport, and a dedicated agent account before writing any code.
+The developer chose:
+
+- **Agent role: Analyst.** The agent can read everything, check IPs and change status, but cannot confirm attacks.
+- **Allowed statuses: all four** (Open, Investigating, Resolved, False Positive), each audited and reversible.
+
+### Checking the SDK before writing code
+
+Claude inspected the installed `mcp` 2.3.0 package instead of relying on memory, which mattered:
+
+- `mcp.server.fastmcp` no longer exists. In 2.x, `FastMCP` was renamed to **`MCPServer`**
+  (`mcp.server.mcpserver`). Code written from v1 examples would not have imported.
+- `@server.tool()` takes `ToolAnnotations` (read-only, destructive, idempotent, open-world hints) and builds
+  structured output from return-type annotations.
+- **Synchronous tools run in a worker thread** (`anyio.to_thread.run_sync`), so Django's ORM can be used
+  without `SynchronousOnlyOperation` errors.
+- `ToolError` is the documented way to send an expected error message to the model. Any other exception
+  surfaces only as "Error executing tool", so internals don't leak.
+- `mcp.Client(server)` connects in-process, which makes protocol-level tests possible without a subprocess.
+
+### Design
+
+| Component | Purpose |
+|---|---|
+| `monitor/mcp_tools.py` | Service layer. Plain functions that take the agent user, check the same model permissions as the web UI, and return pydantic models (typed, structured output). Easy to unit-test. |
+| `monitor/mcp_server.py` | `build_server()` registers the five tools with descriptions, `Annotated[..., Field(...)]` constraints (enums, ranges, lengths) and annotations, and adds server instructions on handling untrusted text and the suspicious-vs-confirmed distinction. |
+| `manage.py mcp_server` | Runs over stdio and redirects any stdout logging handler to stderr, because stdout carries the protocol. |
+| `manage.py setup_mcp_agent` | Creates or resets the `mcp-agent` account: Analyst group, unusable password, never staff or superuser. Re-running it removes any privileges added by hand. |
+| `.mcp.json` | Project registration for Claude Code. Contains a command only, no secrets. |
+
+**Issue found during implementation:** tool calls run in pooled worker threads, and with
+`CONN_MAX_AGE=60` each thread would have kept an idle PostgreSQL connection open between agent calls. That
+would also stop the test runner from dropping its database. Each tool call now closes its thread's
+connections when it finishes.
+
+### Verification
+
+1. **Tool listing over the protocol:** 5 tools, with read-only hints on the three read tools and an
+   open-world hint on `check_ip_reputation`.
+2. **Agent account in the development database:** `setup_mcp_agent` created `mcp-agent` with no usable
+   password, not staff, in the Analyst group, with `change_finding` but not `confirm_attack`. This is the
+   permanent account the developer approved, not a temporary test user.
+3. **Stdio smoke test exactly as Claude Code launches it,** using read-only calls on the development
+   database. The summary showed 386 events and 5 open findings. `get_alerts(min_risk=high, limit=3)`
+   returned 3 of 4 with `truncated=true`. `get_finding` capped the events. A missing finding and a private
+   IP returned clean error messages. No data was changed.
+4. **Automated tests:** 24 new tests (**166 total, all passing on PostgreSQL**).
+   - Service-layer tests (`TestCase`): account setup and resetting privileges; sorting, filters and
+     truncation; finding detail; audit records as `mcp-agent`; all four statuses; a false positive
+     withdrawing a human confirmation; rejections; a Viewer-role agent being read-only; a no-role account
+     being denied; IP checks with caching and private-address refusal.
+   - Protocol tests (`TransactionTestCase`, because tools run in another thread with their own connection):
+     the tool list and annotations, no `confirmed` value anywhere in the update schema, structured output,
+     schema rejection of bad arguments with no audit rows written, error messages reaching the agent, a
+     missing agent account, and an AbuseIPDB key error never leaking the key.
+   - A test-only problem was fixed along the way: the shared helpers' star import exported Django's test
+     `Client`, which shadowed `mcp.Client`, so the MCP client is imported as `MCPClient`.
+
+---
+
 ## Roadmap
 
 | Phase | Scope |
 |---|---|
 | 2 | ✅ Models, CSV parsing, detection rules, findings UI, authentication and roles, web upload, status and verdict actions |
 | 3 | ✅ AbuseIPDB client with caching and rate-limit handling, IP reputation page, findings integration |
-| 4 | MCP server: `get_alerts`, `list_findings`, `check_ip`, `update_finding_status` |
+| 4 | ✅ MCP server: `get_security_summary`, `get_alerts`, `get_finding`, `check_ip_reputation`, `update_finding_status` |
 | 5 | Agent Skill for security findings reports |
 | 6 | Production deployment (managed PostgreSQL, static files, secrets on the host, login rate limiting, shared cache for the AbuseIPDB pause) |

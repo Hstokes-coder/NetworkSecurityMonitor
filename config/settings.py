@@ -213,6 +213,9 @@ ABUSEIPDB_MAX_AGE_DAYS = min(max(env_int('ABUSEIPDB_MAX_AGE_DAYS', 90), 1), 365)
 ABUSEIPDB_CACHE_HOURS = env_int('ABUSEIPDB_CACHE_HOURS', 24)
 ABUSEIPDB_TIMEOUT = (5, 10)  # (connect, read) seconds
 
+# Django account the MCP server acts as (see `python manage.py setup_mcp_agent`).
+MCP_AGENT_USERNAME = os.environ.get('MCP_AGENT_USERNAME', 'mcp-agent')
+
 
 # ---------------------------------------------------------------------------
 # Production hardening (active whenever DEBUG is off)

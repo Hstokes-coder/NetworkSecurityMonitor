@@ -7,7 +7,7 @@ documentation addresses only.
 import os  # noqa: F401
 import subprocess  # noqa: F401
 import sys  # noqa: F401
-from datetime import datetime, timedelta, timezone as dt_timezone  # noqa: F401
+from datetime import date, datetime, timedelta, timezone as dt_timezone  # noqa: F401
 from pathlib import Path
 
 from django.conf import settings

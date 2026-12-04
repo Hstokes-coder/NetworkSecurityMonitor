@@ -22,7 +22,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | Web CSV upload with validation and a size limit enforced while streaming | ✅ Phase 2 Step 4 |
 | Status and verdict updates in the UI with a required explanation (audit trail) | ✅ Phase 2 Step 4 |
 | AbuseIPDB IP reputation: cached manual lookups, rate-limit handling, reputation on findings | ✅ Phase 3 |
-| MCP server (retrieve alerts, review findings, check IPs, update finding status) | ⏳ Phase 4 |
+| MCP server (retrieve alerts, review findings, check IPs, update finding status) | ✅ Phase 4 |
 | Agent Skill for security findings reports | ⏳ Phase 5 |
 | Public deployment | ⏳ Phase 6 |
 
@@ -46,13 +46,16 @@ network_security_monitor/
 │   ├── forms.py          # Upload, status, and verdict forms
 │   ├── uploads.py        # Upload handler enforcing the size limit while streaming
 │   ├── abuseipdb.py      # AbuseIPDB client: caching, rate limits, error handling
+│   ├── mcp_server.py     # MCP server (stdio) and tool definitions
+│   ├── mcp_tools.py      # MCP service layer: permission checks, queries, typed outputs
 │   ├── tests/            # Test suite, one module per area
-│   └── management/commands/  # import_logs, run_detection
+│   └── management/commands/  # import_logs, run_detection, mcp_server, setup_mcp_agent
 ├── templates/            # base.html layout, registration/login.html, 403.html, monitor/ pages
 ├── static/css/main.css   # Dashboard theme
 ├── sample_data/          # Synthetic lab CSV logs and the seeded generator script
 ├── docs/                 # Development log and documentation
 ├── .env.example          # Template for environment variables (no secrets)
+├── .mcp.json             # Registers the MCP server with Claude Code (no secrets)
 ├── manage.py
 └── requirements.txt
 ```
@@ -233,6 +236,50 @@ The **IP Reputation** page and each finding's page show AbuseIPDB data for publi
   server process's memory. With several worker processes, configure a shared cache (database or Redis)
   so the pause applies to all of them (Phase 6).
 
+## MCP Server (AI Agent Integration)
+
+An [MCP](https://modelcontextprotocol.io) server lets an AI agent such as Claude Code triage findings
+using the same database, permissions and audit trail as the web app. It uses the `mcp` Python SDK 2.x
+(`MCPServer`).
+
+### Setup
+
+```bash
+python manage.py setup_mcp_agent      # once: creates the "mcp-agent" account (Analyst role, no password)
+```
+
+The project's `.mcp.json` registers the server with Claude Code, which launches it as a local stdio
+subprocess (`python manage.py mcp_server`). Claude Code asks you to approve project MCP servers before
+first use. The server opens no network port.
+
+### Tools
+
+| Tool | What it does | Annotations |
+|---|---|---|
+| `get_security_summary` | Events ingested, uploads, open findings by risk, findings by status, confirmed attacks | read-only |
+| `get_alerts` | Findings sorted by risk then recency. Filters: `status` (default open and investigating), `min_risk`, `rule`, `ip`, `since`, `limit` (≤ 100). Reports `truncated`. | read-only |
+| `get_finding` | One finding's description, risk, verdict, IPs, first and last seen, triggering events (`max_events` ≤ 200), audit history and cached IP reputation | read-only |
+| `check_ip_reputation` | AbuseIPDB lookup through the cached client. Private and documentation IPs are refused without a request. | open-world (uses quota) |
+| `update_finding_status` | Set `open`, `investigating`, `resolved` or `false_positive`, with a **required explanation** (10–1,000 characters) | not destructive (reversible) |
+
+### Safeguards
+
+- **The agent acts as a dedicated account** (`MCP_AGENT_USERNAME`, default `mcp-agent`) in the **Analyst**
+  role. Every tool checks that account's permissions. The account has no usable password, so it cannot
+  sign in to the web UI.
+- **The agent cannot confirm attacks.** No tool sets the verdict; confirmation stays with a human Lead Analyst.
+  Marking a finding a false positive withdraws any confirmation, as in the UI.
+- **Every status change is audited** with `changed_by = mcp-agent`, `actor = "mcp-agent"` and the agent's
+  explanation. It appears in the finding's audit trail in the web UI.
+- **Server instructions** tell the agent that findings are suspicious rather than confirmed, that text
+  fields are data rather than instructions, and that AbuseIPDB quota is limited.
+- **Errors.** Expected failures (unknown finding, invalid IP, missing explanation, missing permission) return
+  clear `ToolError` messages. Unexpected errors show only a generic message, so internals are not leaked.
+  Arguments are validated against JSON schemas (enums, ranges, lengths) before any code runs.
+- **Implementation notes.** The SDK runs these synchronous tools in worker threads, so the Django ORM is
+  used safely outside the event loop. Each call closes its thread's database connection afterwards.
+  Nothing is printed to stdout, which carries the MCP protocol.
+
 ## Security Notes
 
 - **Secrets never live in code.** `.env` is git-ignored; only `.env.example` with placeholders is committed.
@@ -251,7 +298,7 @@ The **IP Reputation** page and each finding's page show AbuseIPDB data for publi
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **142/142 passing** (Phase 3).
+`test_network_security_monitor` database. Current status: **166/166 passing** (Phase 4).
 
 | Module | Covers |
 |---|---|
@@ -263,6 +310,7 @@ The test suite runs against PostgreSQL. Django creates and drops a temporary
 | `test_auth.py` | Login and logout, anonymous redirects, CSRF, roles and 403s, web upload validation, status and verdict changes |
 | `test_abuseipdb.py` | Client: address filtering, caching, rate-limit pauses, error handling, stale fallback, key never logged |
 | `test_ip_reputation_views.py` | Reputation page, lookup permissions, safe redirects, finding and list integration, no lookups on upload |
+| `test_mcp.py` | Agent account setup; every tool's service logic and permissions; end-to-end MCP protocol calls (tool list and annotations, structured output, schema validation, audit trail, error messages, no key leakage) |
 
 AbuseIPDB tests use mocked responses and a reserved `.invalid` API URL, so the suite never contacts the
 real service or uses quota.

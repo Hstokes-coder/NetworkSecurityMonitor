@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "network-security-monitor": {
+      "type": "stdio",
+      "command": ".venv/bin/python",
+      "args": ["manage.py", "mcp_server"]
+    }
+  }
+}
