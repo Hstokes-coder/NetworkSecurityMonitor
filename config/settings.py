@@ -208,7 +208,10 @@ DETECTION = {
 # ---------------------------------------------------------------------------
 
 ABUSEIPDB_API_KEY = os.environ.get('ABUSEIPDB_API_KEY', '')
-ABUSEIPDB_MAX_AGE_DAYS = int(os.environ.get('ABUSEIPDB_MAX_AGE_DAYS', '90'))
+ABUSEIPDB_API_URL = 'https://api.abuseipdb.com/api/v2/check'
+ABUSEIPDB_MAX_AGE_DAYS = min(max(env_int('ABUSEIPDB_MAX_AGE_DAYS', 90), 1), 365)  # API accepts 1-365
+ABUSEIPDB_CACHE_HOURS = env_int('ABUSEIPDB_CACHE_HOURS', 24)
+ABUSEIPDB_TIMEOUT = (5, 10)  # (connect, read) seconds
 
 
 # ---------------------------------------------------------------------------

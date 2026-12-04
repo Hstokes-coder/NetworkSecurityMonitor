@@ -6,6 +6,8 @@ Finding            a security finding produced by a detection rule or an analyst
 FindingStatusChange  audit trail of every finding status transition
 """
 
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models, transaction
 from django.utils import timezone
@@ -199,3 +201,56 @@ class FindingStatusChange(models.Model):
 
     def __str__(self):
         return f'{self.finding_id}: {self.old_status} → {self.new_status}'
+
+
+class IPReputation(models.Model):
+    """Cached AbuseIPDB result for one public IP address.
+
+    An abuse confidence score reflects community reports; it is evidence for an
+    analyst to weigh, not proof that the address is malicious.
+    """
+
+    class Level(models.TextChoices):
+        NONE = 'none', 'No reports'
+        LOW = 'low', 'Low'
+        MEDIUM = 'medium', 'Medium'
+        HIGH = 'high', 'High'
+
+    ip_address = models.GenericIPAddressField(unique=True)
+    abuse_confidence_score = models.PositiveSmallIntegerField()
+    total_reports = models.PositiveIntegerField(default=0)
+    num_distinct_users = models.PositiveIntegerField(default=0)
+    last_reported_at = models.DateTimeField(null=True, blank=True)
+    country_code = models.CharField(max_length=2, blank=True)
+    usage_type = models.CharField(max_length=100, blank=True)
+    isp = models.CharField(max_length=255, blank=True)
+    domain = models.CharField(max_length=255, blank=True)
+    is_tor = models.BooleanField(default=False)
+    is_whitelisted = models.BooleanField(null=True)
+    checked_at = models.DateTimeField()
+    checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='+')
+
+    class Meta:
+        ordering = ['-checked_at']
+        constraints = [
+            models.CheckConstraint(condition=models.Q(abuse_confidence_score__lte=100), name='abuse_score_0_100'),
+        ]
+
+    def __str__(self):
+        return f'{self.ip_address}: {self.abuse_confidence_score}%'
+
+    @property
+    def level(self):
+        score = self.abuse_confidence_score
+        if score == 0:
+            return self.Level.NONE
+        if score < 25:
+            return self.Level.LOW
+        if score < 75:
+            return self.Level.MEDIUM
+        return self.Level.HIGH
+
+    def is_fresh(self, max_age_hours=None):
+        hours = settings.ABUSEIPDB_CACHE_HOURS if max_age_hours is None else max_age_hours
+        return timezone.now() - self.checked_at < timedelta(hours=hours)

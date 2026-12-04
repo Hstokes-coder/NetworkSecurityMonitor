@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Finding, FindingStatusChange, LogUpload, NetworkEvent
+from .models import Finding, FindingStatusChange, IPReputation, LogUpload, NetworkEvent
 
 
 @admin.register(LogUpload)
@@ -35,3 +35,10 @@ class FindingAdmin(admin.ModelAdmin):
     inlines = [StatusChangeInline]
     # Status is changed via set_status() so the audit trail stays complete.
     readonly_fields = ('status', 'resolved_at', 'created_at', 'updated_at')
+
+
+@admin.register(IPReputation)
+class IPReputationAdmin(admin.ModelAdmin):
+    list_display = ('ip_address', 'abuse_confidence_score', 'total_reports', 'country_code', 'isp', 'checked_at')
+    search_fields = ('ip_address', 'isp', 'domain')
+    readonly_fields = [f.name for f in IPReputation._meta.fields]  # cache rows come only from the API
