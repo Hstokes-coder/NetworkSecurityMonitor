@@ -91,7 +91,7 @@ which also kept the superuser password out of the Claude session.
 
 Phase 2 was carried out one step at a time. Each step was approved and committed separately.
 
-### Step 1: Data models (commit `aa63bd5`)
+### Step 1: Data models (commit `165d3a8`)
 
 - `LogUpload` stores a SHA-256 fingerprint so duplicate imports are rejected. `NetworkEvent` has a database
   check on port ranges and indexes for the queries the rules run. `Finding` stores risk as an integer so it
@@ -102,7 +102,7 @@ Phase 2 was carried out one step at a time. Each step was approved and committed
   cannot bypass the audit trail.
 - Tests: 8 new (15 total).
 
-### Step 2: CSV parser and synthetic data (commit `8f5fba2`)
+### Step 2: CSV parser and synthetic data (commit `d5d4964`)
 
 - `monitor/parsers.py` checks the file before reading rows: type, size (checked against the bytes actually
   read, not just the size the client reports), UTF-8 encoding, binary content, required columns and
@@ -226,7 +226,7 @@ no self-service password reset, because email is not configured; administrators 
 
 ## Phase 3: AbuseIPDB IP Reputation (2026-12-03)
 
-### Step 1: Client and cache (commit `b52ee46`)
+### Step 1: Client and cache (commit `b0b30bf`)
 
 `monitor/abuseipdb.py` and the `IPReputation` cache model.
 
@@ -363,7 +363,7 @@ connections when it finishes.
 | Where do reports appear? | **Markdown file plus the web Reports page** |
 | How do reports reach the web app? | **A new `save_report` MCP tool** storing reports in the database (works after deployment), instead of reading local files |
 
-### Step 1: Report storage and Reports page (commit `8a16ada`)
+### Step 1: Report storage and Reports page (commit `f6a8819`)
 
 - `SecurityReport` model with view permission for all roles and add permission for Analyst and above,
   including `mcp-agent`.
@@ -400,7 +400,7 @@ asserted the opposite verdict direction from the one intended); the checker's be
 the test now covers both directions.
 
 **Testing: 199 tests, all passing on PostgreSQL** (16 for Step 1 and 17 for Step 2). Claude Code listed the
-new skill with its description as soon as `SKILL.md` was written, confirming it is discoverable. Committed as `67bae1b`.
+new skill with its description as soon as `SKILL.md` was written, confirming it is discoverable. Committed as `0851288`.
 
 ### Step 3: Skill evaluation (iteration 1)
 
@@ -462,13 +462,13 @@ lookup in `detection.py` is proposed for the developer to approve.
 ## Phase 6: Production Security and Deployment (2026-12-04)
 
 ### Housekeeping before Phase 6
-- **Evaluation files committed** (`b1b0786`) after auditing all 55 files. There were no real secrets, emails or local
+- **Evaluation files committed** (`ecb1764`) after auditing all 55 files. There were no real secrets, emails or local
   paths. All network data is lab or documentation addresses. The only other IPs are `127.0.0.1`, a multicast example,
   and `8.8.8.8` (public DNS, from the Phase 3 key check). The one "credential" hit was the README placeholder `<long-random>`.
-- **SSH label fix** (`eb78ec4`): a display-only `SERVICE_NAMES` table, so port 22 reads "SSH" and unlisted ports read
+- **SSH label fix** (`3abb4a9`): a display-only `SERVICE_NAMES` table, so port 22 reads "SSH" and unlisted ports read
   "unknown service". Thresholds and the sensitive-port list are unchanged, which a test verifies.
 
-### Plan and decisions (`37a6877`, `docs/deployment-plan.md`)
+### Plan and decisions (`60c1a38`, `docs/deployment-plan.md`)
 
 The requirements review found 9 of 11 done. Git commits are only partly done (local only), and public deployment is
 missing. It also found deployment blockers: unstyled pages with `DEBUG=False`, no WSGI server, no login limiting,
@@ -523,6 +523,48 @@ The developer chose:
 | Gunicorn in production mode (anonymous GETs only, no accounts) | Login page 200 with hashed CSS; strict CSP, `X-Frame-Options: DENY`, `nosniff`, `same-origin` referrer and COOP headers; `__Secure-csrftoken` Secure and HttpOnly; CSS `Cache-Control: immutable`; anonymous dashboard redirects to login; 404 with no traceback; no errors in the Gunicorn log |
 | MCP after adding axes | 0 bytes of stray stdout; stdio still lists 6 tools; read-only call works. MCP stays local-only. |
 | **Full Git history scan** (13 commits, 185 file versions) | No real secrets; no `django-insecure` key; no emails or local paths in contents. Every pattern hit is a placeholder, environment lookup, fake test value or CIDR base. **Only personal data:** the FHSU email in commit author and committer metadata, to be replaced with the GitHub noreply address before any push. |
+
+### GitHub noreply email and history rewrite (2026-12-04)
+
+The repository will be **public**, and every commit recorded the developer's university email as author and committer.
+The developer chose their GitHub noreply address. Claude explained where to find it (Settings → Emails → "Keep my
+email addresses private") and showed every command for approval before running any of them.
+
+1. **Backup:** `git bundle create ~/network_security_monitor-pre-email-rewrite.bundle --all`, stored outside the
+   repository. Verified OK, 210 KB.
+2. **Project-only identity:** `git config --local user.email <noreply address>`. The global setting for the
+   developer's other repositories was left unchanged.
+3. **Rewrite:** `git filter-branch --env-filter` changed only author and committer emails that matched the old
+   address. `git-filter-repo` wasn't installed, and the built-in tool avoided installing software.
+4. **Verification:**
+   - 14 → 14 commits, **every commit's file tree hash identical** (content byte-for-byte unchanged) and identical
+     subjects;
+   - all 219 tests pass;
+   - the old email appeared 0 times on `main`. It still appeared via `--all`, which turned out to be `refs/original/`,
+     filter-branch's own backup references.
+5. **Cleanup:** deleted `refs/original`, expired the reflog and ran `gc --prune=now`. Afterwards the old email appears
+   **0 times in all reachable history**, with 0 unreachable old commits left. The external bundle is the only copy of
+   the old history.
+
+All commit IDs changed, so references in this log and the deployment plan were updated (9 references; none of the old
+IDs remain in tracked files). This was safe because nothing had been pushed.
+
+| Old ID | New ID | Commit |
+|---|---|---|
+| `8931c3e` | `0d5263d` | Phase 1: Project foundation with secure settings, PostgreSQL, and dashboard |
+| `aa63bd5` | `165d3a8` | Phase 2 Step 1: data models for uploads, events, findings, and audit trail |
+| `8f5fba2` | `d5d4964` | Phase 2 Step 2: CSV log parser and synthetic lab data |
+| `b9446a7` | `5827054` | Phase 2 Step 3: detection rules, verdicts, and findings UI |
+| `72cbfc1` | `a5a3aac` | Phase 2 Step 4: authentication, roles, web upload, and finding actions |
+| `b52ee46` | `b0b30bf` | Phase 3 Step 1: AbuseIPDB client with caching and rate-limit handling |
+| `c381113` | `b9d4d5e` | Phase 3 Steps 2-3: IP Reputation page and findings integration |
+| `7a61e57` | `9126d45` | Phase 4: MCP server for AI-agent triage of security findings |
+| `8a16ada` | `f6a8819` | Phase 5 Step 1: report storage, save_report MCP tool, and Reports page |
+| `67bae1b` | `0851288` | Phase 5 Step 2: security-findings-report Agent Skill |
+| `b1b0786` | `ecb1764` | Phase 5 Step 3: skill evaluation (iteration 1) and documentation |
+| `eb78ec4` | `3abb4a9` | Fix brute-force description label: port 22 is SSH, not "service" |
+| `37a6877` | `60c1a38` | Phase 6: production security and deployment plan with requirements review |
+| `7032f0e` | `1874fef` | Phase 6 Step 1: production hardening and dependency checks |
 
 ---
 

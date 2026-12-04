@@ -10,7 +10,7 @@
 | Packages | **Approved:** `gunicorn`, `whitenoise`, `django-axes`, `dj-database-url`, `pip-audit` (dev only) |
 | GitHub repository | **Public.** Push still requires separate approval. |
 | MCP scope | **Local and development only.** The MCP server never connects to the production database. |
-**Prepared:** 2026-12-04 · **Baseline:** commit `eb78ec4`, 202 tests passing on PostgreSQL.
+**Prepared:** 2026-12-04 · **Baseline:** commit `3abb4a9`, 202 tests passing on PostgreSQL.
 
 ## 1. Requirements review (professor's original list)
 
