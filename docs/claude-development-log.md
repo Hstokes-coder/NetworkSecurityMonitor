@@ -667,6 +667,35 @@ only W021. All 219 existing tests passed unchanged before the new tests were add
 **Independent verification by the developer:** the developer ran the full suite from their own macOS Terminal, outside
 Claude Code: **247 tests passed in 30.684 seconds on PostgreSQL**, matching Claude's run (247 passed, about 30.4 s).
 
+### Repository security settings and final deployment checklist (2026-12-04)
+
+**GitHub protections.** The developer asked for Dependabot alerts and verification of all repository protections.
+Claude enabled the alerts, then reported each remaining setting rather than changing it silently. The developer chose
+to enable all four optional protections, applied with `gh api`:
+
+| Protection | State | How |
+|---|---|---|
+| Dependabot alerts | ✅ enabled, 0 open | `PUT /repos/…/vulnerability-alerts` |
+| Dependabot security updates (fix pull requests) | ✅ enabled | `PUT /repos/…/automated-security-fixes` |
+| Secret scanning and push protection | ✅ enabled (GitHub default for public repositories), 0 alerts | — |
+| Private vulnerability reporting | ✅ enabled | `PUT /repos/…/private-vulnerability-reporting` |
+| CodeQL code scanning (default setup) | ✅ configured; first analysis started | `PATCH /repos/…/code-scanning/default-setup` |
+| Ruleset "Protect main" | ✅ active: blocks deletion and force-push (`non_fast_forward`) of the default branch | `POST /repos/…/rulesets` |
+
+Generic-pattern secret scanning and secret validity checks were left off; the developer didn't ask for them.
+
+**History backup kept private,** as the developer asked: `~/network_security_monitor-pre-email-rewrite.bundle` was
+changed from mode 644 to **600** (owner-only). It stays outside the repository, `*.bundle` is git-ignored, there are 0
+bundles on GitHub, and the bundle still verifies.
+
+**Requirements review and final checklist** (`docs/deployment-checklist.md`): 10 of 11 requirements are met.
+**Only public deployment remains**, blocked solely on the hosting decision. No new features are needed; professor
+access uses the existing account request flow (request, then approval as Viewer), so no password is shared. The
+checklist covers pre-deployment status, the hosting decision, production variables, database steps (including
+`createcachetable`, and *not* running `setup_mcp_agent` in production), the application server, a post-deployment
+smoke test, professor access, documentation, rollback and after-launch tasks. Open questions for the developer: course
+rubric or submission items, and FHSU hosting details.
+
 ---
 
 ## Roadmap

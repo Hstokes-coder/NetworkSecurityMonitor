@@ -416,7 +416,7 @@ Evidence is in [`docs/acceptance-test/`](docs/acceptance-test/README.md).
 
 Run in production with `DJANGO_DEBUG=False` and `gunicorn -c gunicorn.conf.py config.wsgi` behind a reverse proxy
 (see `deploy/nginx.conf.example`). The full plan, including requirements review and hosting, is in
-[`docs/deployment-plan.md`](docs/deployment-plan.md).
+[`docs/deployment-plan.md`](docs/deployment-plan.md). The step-by-step go-live checklist is [`docs/deployment-checklist.md`](docs/deployment-checklist.md).
 
 | Control | Implementation |
 |---|---|

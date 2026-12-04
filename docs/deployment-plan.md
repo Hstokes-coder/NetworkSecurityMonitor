@@ -25,7 +25,7 @@
 | 7 | MCP server: alerts, review findings, check IPs, update statuses | ✅ Done | 6 tools over stdio; audited `mcp-agent` (Phase 4) |
 | 8 | Reusable Agent Skill generating findings reports | ✅ Done | `security-findings-report`: 21/21 evaluation checks, plus the **live acceptance test (Option A) passed** on 2026-12-04 (`docs/acceptance-test/`) |
 | 9 | Public deployment | ❌ **Missing** | This plan |
-| 10 | Frequent Git commits | ⚠️ Partial | 12 local commits, one per phase step. **No GitHub remote yet**; the professor likely needs a repository link (§4.10) |
+| 10 | Frequent Git commits | ✅ Done | 18 commits pushed to the public repository `Hstokes-coder/NetworkSecurityMonitor` (see `deployment-checklist.md`) |
 | 11 | Documentation of Claude Code usage | ✅ Done | `docs/claude-development-log.md`, README, skill evaluation |
 
 ### Gaps that block or weaken deployment
