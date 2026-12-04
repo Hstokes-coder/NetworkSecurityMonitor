@@ -721,6 +721,10 @@ entirely.**
   - the finding page form sends the ID and no `next`.
 
 The alerts are left open so CodeQL can mark them fixed on its next scan, rather than being dismissed by hand.
+**Confirmed:** after the fix was pushed (`212a9ce`), the automatic CodeQL run ("Push on main", CodeQL 2.27.6) completed
+successfully, and GitHub marked **#3 and #4 as fixed** at 2026-12-04 11:23 UTC. The new analysis has 2 results, down from
+4. Both are the #1/#2 false-positive flow, now at `check_report.py:159` and `:163`, and they stay dismissed.
+**Open CodeQL alerts: 0.**
 
 **#1 and #2: `py/clear-text-logging-sensitive-data` (high),
 `.claude/skills/security-findings-report/scripts/check_report.py:157` and `:161`.**
@@ -747,7 +751,7 @@ a justification comment (256 and 247 characters, within GitHub's 280 limit) poin
 
 **Results:** 254/254 tests passing on PostgreSQL (7 new). `check` and `makemigrations --check` are clean,
 `check --deploy` shows only W021, `pip-audit` is clean, and the checker still passes `docs/acceptance-test/report.md`.
-Not yet committed or pushed: shown to the developer first.
+Shown to the developer first, then committed and pushed with approval as `212a9ce`.
 
 ---
 
