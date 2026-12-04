@@ -27,3 +27,6 @@ uploads/
 
 # Generated security reports (contain internal network details)
 reports/
+
+# Personal Claude Code settings (project skills in .claude/skills/ ARE committed)
+.claude/settings.local.json

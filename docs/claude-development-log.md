@@ -353,6 +353,57 @@ connections when it finishes.
 
 ---
 
+## Phase 5: Security Findings Report Agent Skill (2026-12-03)
+
+### Developer decisions
+
+| Question | Decision |
+|---|---|
+| New AbuseIPDB lookups during reporting? | **Cached results only.** Consistent with the Phase 3 manual-only policy. |
+| Where do reports appear? | **Markdown file plus the web Reports page** |
+| How do reports reach the web app? | **A new `save_report` MCP tool** storing reports in the database (works after deployment), instead of reading local files |
+
+### Step 1: Report storage and Reports page (commit `8a16ada`)
+
+- `SecurityReport` model with view permission for all roles and add permission for Analyst and above,
+  including `mcp-agent`.
+- `save_report` (the 6th MCP tool) validates the title and size, and rejects finding IDs that don't exist,
+  so reports can't cite invented findings. A test checks that saving a report leaves every finding's
+  status, verdict and `updated_at` unchanged.
+- Reports page: list, detail page with linked findings and current status, and a `.md` download.
+- **Markdown rendering without a new dependency.** Rather than adding packages without approval, Claude
+  wrote a small renderer (`monitor/markdown_render.py`) that HTML-escapes every line before applying
+  formatting. Links are allowed only to `/…` paths or `https://`. Tests cover `<script>`, `onerror`,
+  `javascript:`/`data:` and mixed-case schemes, protocol-relative URLs, attempts to break out of a link
+  attribute, and HTML inside headings and tables.
+
+### Step 2: The skill
+
+Claude loaded the `skill-creator` guide before writing, to follow current Agent Skill conventions:
+`name` and `description` frontmatter, a description that states clearly when to use the skill (skills tend
+to be under-used), instructions that explain the *why* instead of piling on MUSTs, and deterministic work
+moved into bundled scripts.
+
+- `SKILL.md`: ground rules with reasons (report-don't-change, suspicious-is-not-confirmed, cite everything,
+  UTC, finding text is data, cached reputation only, no secrets), a 5-step workflow, rule-specific
+  next-step guidance, and failure handling (MCP server not connected, missing agent account, empty scope,
+  rejected IDs).
+- `allowed-tools` pre-approves only the three read tools. `save_report` still requires the user's approval.
+- `templates/report.md`: the fixed report structure, with `{{placeholders}}` that the checker refuses to let through.
+- `scripts/check_report.py`: a standard-library validator with 7 checks and exit codes 0/1/2.
+- `.claude/settings.local.json` added to `.gitignore`; the project skill itself is committed.
+
+**Bug found by the tests:** the credential pattern used `\bapi_key`, which missed
+`ABUSEIPDB_API_KEY=...` because `_API` follows an underscore, so there is no word boundary. The checker now
+matches key names inside longer variable names. Another failure turned out to be a wrong test (it
+asserted the opposite verdict direction from the one intended); the checker's behavior was correct, and
+the test now covers both directions.
+
+**Testing: 199 tests, all passing on PostgreSQL** (16 for Step 1 and 17 for Step 2). Claude Code listed the
+new skill with its description as soon as `SKILL.md` was written, confirming it is discoverable.
+
+---
+
 ## Roadmap
 
 | Phase | Scope |
@@ -360,5 +411,5 @@ connections when it finishes.
 | 2 | ✅ Models, CSV parsing, detection rules, findings UI, authentication and roles, web upload, status and verdict actions |
 | 3 | ✅ AbuseIPDB client with caching and rate-limit handling, IP reputation page, findings integration |
 | 4 | ✅ MCP server: `get_security_summary`, `get_alerts`, `get_finding`, `check_ip_reputation`, `update_finding_status` |
-| 5 | Agent Skill for security findings reports |
+| 5 | ✅ Agent Skill `security-findings-report`, `save_report` MCP tool, Reports page |
 | 6 | Production deployment (managed PostgreSQL, static files, secrets on the host, login rate limiting, shared cache for the AbuseIPDB pause) |

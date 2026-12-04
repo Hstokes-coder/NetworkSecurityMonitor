@@ -23,7 +23,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | Status and verdict updates in the UI with a required explanation (audit trail) | ✅ Phase 2 Step 4 |
 | AbuseIPDB IP reputation: cached manual lookups, rate-limit handling, reputation on findings | ✅ Phase 3 |
 | MCP server (retrieve alerts, review findings, check IPs, update finding status) | ✅ Phase 4 |
-| Agent Skill for security findings reports | ⏳ Phase 5 |
+| Agent Skill `security-findings-report`, `save_report` MCP tool, and Reports page | ✅ Phase 5 |
 | Public deployment | ⏳ Phase 6 |
 
 ## Tech Stack
@@ -56,6 +56,7 @@ network_security_monitor/
 ├── docs/                 # Development log and documentation
 ├── .env.example          # Template for environment variables (no secrets)
 ├── .mcp.json             # Registers the MCP server with Claude Code (no secrets)
+├── .claude/skills/security-findings-report/   # Agent Skill (SKILL.md, template, checker)
 ├── manage.py
 └── requirements.txt
 ```
@@ -261,6 +262,7 @@ first use. The server opens no network port.
 | `get_finding` | One finding's description, risk, verdict, IPs, first and last seen, triggering events (`max_events` ≤ 200), audit history and cached IP reputation | read-only |
 | `check_ip_reputation` | AbuseIPDB lookup through the cached client. Private and documentation IPs are refused without a request. | open-world (uses quota) |
 | `update_finding_status` | Set `open`, `investigating`, `resolved` or `false_positive`, with a **required explanation** (10–1,000 characters) | not destructive (reversible) |
+| `save_report` | Store a Markdown report linked to the findings it cites (IDs must exist; 200,000-character limit). Never changes findings. | not destructive |
 
 ### Safeguards
 
@@ -280,6 +282,34 @@ first use. The server opens no network port.
   used safely outside the event loop. Each call closes its thread's database connection afterwards.
   Nothing is printed to stdout, which carries the MCP protocol.
 
+## Agent Skill: Security Findings Reports
+
+`.claude/skills/security-findings-report/` is a reusable [Agent Skill](https://docs.claude.com/en/docs/claude-code/skills)
+that Claude Code loads automatically in this project. Ask, for example, *"Generate a security findings report
+for all open findings"* or *"Write up the critical alerts from December 1 for my instructor."*
+
+| File | Role |
+|---|---|
+| `SKILL.md` | When to use the skill, the ground rules with their reasons, and the workflow: scope → gather (read-only MCP tools) → write from the template → check → `save_report` |
+| `templates/report.md` | Fixed structure: Executive Summary, Scope and Data Sources, Risk Overview, Findings (one section per finding with verdict, evidence, reputation, audit history and next steps), Recommendations, Methodology and Limitations |
+| `scripts/check_report.py` | Standard-library validator. Run with `--finding-ids` and `--confirmed-ids`. Exits 0 (PASS) or 1 (FAIL with a list of problems). |
+
+**Safeguards built into the skill**
+
+- **Read-only toward findings.** The frontmatter pre-approves only `get_security_summary`, `get_alerts` and
+  `get_finding`. The instructions forbid `update_finding_status`. `save_report` (which still asks for your
+  approval) creates a report record only.
+- **Suspicious vs. confirmed.** Unconfirmed findings must be worded as suspicious or potential. The checker
+  rejects a verdict line that doesn't match the finding's real verdict, and phrases such as "confirmed
+  attack", "was compromised" or "has been exfiltrated" in unconfirmed sections, unless they are hedged
+  ("does not show whether…").
+- **Evidence discipline.** Every in-scope finding must be cited as `#id`. `save_report` rejects unknown IDs.
+  Timestamps must carry a UTC marker. Template placeholders and credential-like strings fail the check.
+- **Cached IP reputation only.** No new AbuseIPDB lookups during reporting. Uncached public IPs are listed as
+  "not checked", with a recommendation for a manual lookup.
+- Reports are saved locally to the git-ignored `reports/` folder and published to the **Reports** page
+  (login and the `view_securityreport` permission required). The page renders Markdown with all HTML escaped.
+
 ## Security Notes
 
 - **Secrets never live in code.** `.env` is git-ignored; only `.env.example` with placeholders is committed.
@@ -298,7 +328,7 @@ first use. The server opens no network port.
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **166/166 passing** (Phase 4).
+`test_network_security_monitor` database. Current status: **199/199 passing** (Phase 5).
 
 | Module | Covers |
 |---|---|
@@ -310,6 +340,8 @@ The test suite runs against PostgreSQL. Django creates and drops a temporary
 | `test_auth.py` | Login and logout, anonymous redirects, CSRF, roles and 403s, web upload validation, status and verdict changes |
 | `test_abuseipdb.py` | Client: address filtering, caching, rate-limit pauses, error handling, stale fallback, key never logged |
 | `test_ip_reputation_views.py` | Reputation page, lookup permissions, safe redirects, finding and list integration, no lookups on upload |
+| `test_reports.py` | Safe Markdown renderer (XSS cases), `save_report` service and protocol, Reports pages, permissions, download |
+| `test_report_skill.py` | Skill frontmatter (only read-only tools pre-approved), and every check in `check_report.py` including exit codes |
 | `test_mcp.py` | Agent account setup; every tool's service logic and permissions; end-to-end MCP protocol calls (tool list and annotations, structured output, schema validation, audit trail, error messages, no key leakage) |
 
 AbuseIPDB tests use mocked responses and a reserved `.invalid` API URL, so the suite never contacts the
