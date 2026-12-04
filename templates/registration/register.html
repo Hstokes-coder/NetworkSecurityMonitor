@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Request an account{% endblock %}
+{% block body %}
+<main class="auth-wrap">
+  <div class="card auth-card auth-card-wide">
+    <div class="brand auth-brand">{% include 'partials/shield.svg' %}<span>NetSec Monitor</span></div>
+    <h1>Request an account</h1>
+    <p class="muted">Accounts are reviewed by an administrator before they can sign in. Approved users receive the
+      Viewer or Analyst role.</p>
+    {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+    <form method="post" action="{% url 'register' %}" class="stack" novalidate>
+      {% csrf_token %}
+      <div class="form-row">
+        <label>First name<input type="text" name="first_name" autocomplete="given-name" maxlength="150" value="{{ form.first_name.value|default:'' }}"></label>
+        <label>Last name<input type="text" name="last_name" autocomplete="family-name" maxlength="150" value="{{ form.last_name.value|default:'' }}"></label>
+      </div>
+      <label>Username<input type="text" name="username" autocomplete="username" required maxlength="150" value="{{ form.username.value|default:'' }}" aria-describedby="username-help">
+        <span class="help" id="username-help">Letters, digits and @/./+/-/_ only.</span></label>
+      {% if form.username.errors %}<div class="form-error" role="alert">{{ form.username.errors|join:" " }}</div>{% endif %}
+      <label>Email<input type="email" name="email" autocomplete="email" required maxlength="254" value="{{ form.email.value|default:'' }}" aria-describedby="email-help">
+        <span class="help" id="email-help">{{ form.email.help_text }}</span></label>
+      {% if form.email.errors %}<div class="form-error" role="alert">{{ form.email.errors|join:" " }}</div>{% endif %}
+      <label>Password<input type="password" name="password1" autocomplete="new-password" required aria-describedby="pw-help">
+        <span class="help" id="pw-help">At least 12 characters. Not a common password, not entirely numeric, and not similar to your username, name or email.</span></label>
+      {% if form.password1.errors %}<div class="form-error" role="alert">{{ form.password1.errors|join:" " }}</div>{% endif %}
+      <label>Confirm password<input type="password" name="password2" autocomplete="new-password" required></label>
+      {% if form.password2.errors %}<div class="form-error" role="alert">{{ form.password2.errors|join:" " }}</div>{% endif %}
+      <label>Reason for access <span class="muted">(optional)</span><textarea name="reason" rows="3" maxlength="500" placeholder="e.g. INF601 course team member reviewing lab findings">{{ form.reason.value|default:'' }}</textarea></label>
+      <div class="hp" aria-hidden="true"><label>{{ form.website.label }}<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+      <label class="checkbox"><input type="checkbox" name="authorized" {% if form.authorized.value %}checked{% endif %}> <span>{{ form.authorized.label }}</span></label>
+      {% if form.authorized.errors %}<div class="form-error" role="alert">This confirmation is required.</div>{% endif %}
+      <button class="btn" type="submit">Submit request</button>
+    </form>
+    <p class="auth-alt">Already have an account? <a class="link" href="{% url 'login' %}">Sign in</a></p>
+  </div>
+</main>
+{% endblock %}

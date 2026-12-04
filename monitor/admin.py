@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Finding, FindingStatusChange, IPReputation, LogUpload, NetworkEvent, SecurityReport
+from .models import AccountRequest, Finding, FindingStatusChange, IPReputation, LogUpload, NetworkEvent, SecurityReport
 
 
 @admin.register(LogUpload)
@@ -50,3 +50,18 @@ class SecurityReportAdmin(admin.ModelAdmin):
     search_fields = ('title', 'scope')
     readonly_fields = ('created_by', 'actor', 'created_at')
     filter_horizontal = ('findings',)
+
+
+@admin.register(AccountRequest)
+class AccountRequestAdmin(admin.ModelAdmin):
+    """Read-only in Django admin: decisions go through the Account Requests page,
+    which enforces the Viewer/Analyst-only role rule and records the reviewer."""
+    list_display = ('user', 'status', 'assigned_role', 'requested_at', 'reviewed_by', 'reviewed_at')
+    list_filter = ('status', 'assigned_role')
+    search_fields = ('user__username', 'user__email')
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

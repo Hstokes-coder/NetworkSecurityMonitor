@@ -621,6 +621,52 @@ blank. The `PASS` line is the authoritative result.
 
 `check` is clean, there are no missing migrations, and `check --deploy` shows only the deliberate W021.
 
+### Account requests with administrator approval (2026-12-04)
+
+**Request:** let people request an account from the login page, with a Create Account page in the dashboard design.
+New accounts need administrator approval, and administrators assign the Viewer or Analyst role. Prevent privilege
+escalation, rate-limit registration, validate passwords, and preserve existing behavior. Show the changes before
+committing or pushing.
+
+**Review of the existing system:** accounts were created only by administrators. Login used django-axes lockout,
+authorization came from three role groups, and passwords had Django's four validators with an 8-character minimum.
+There was no self-registration, approval workflow or registration rate limit.
+
+**Design** (the developer approved the requirements; Claude chose the mechanisms):
+- An `AccountRequest` model, one per self-registered user, records the status, reason, requester IP, reviewer,
+  time, assigned role and note. A custom `approve_accountrequest` permission is held by **no role group**, so only
+  superusers can review by default.
+- `monitor/accounts.py` is the **single code path** for create, approve and reject. Requested users are created
+  inactive and never staff or superuser. Approval allows only Viewer or Analyst, clears staff, superuser and
+  individual permissions, and sets the groups to exactly the chosen role. Only pending requests can be decided, with
+  row locks.
+- `AccountRequestForm`:
+  - extends Django's `UserCreationForm`, so password validation includes similarity to the username, name and email;
+  - blocks reserved usernames, including `mcp-agent`, so nobody can register the MCP agent's account name;
+  - enforces case-insensitive uniqueness of usernames and emails;
+  - requires an authorized-use checkbox;
+  - includes a CSS-hidden honeypot field (no inline style, so the strict CSP still holds).
+- `PendingAwareAuthenticationForm` tells an applicant who enters the right password that the request is pending or
+  rejected. Wrong passwords still get the generic message.
+- Rate limiting (`monitor/ratelimit.py`) runs on the PostgreSQL cache, so it is shared across workers: 10
+  attempts per IP per hour (counted before validation), 3 requests per IP per day, and a site-wide cap of 100 pending.
+- The password minimum is raised to 12 characters for all new passwords; existing passwords are unaffected until changed.
+- UI: the Create Account, Request received and Too many requests pages in the login-card style; an Account Requests
+  page with status tabs, inline approve and reject forms, and a pending badge in the navigation. Django admin is
+  read-only for requests, so approvals can't bypass the role rules.
+
+**Bug found by the tests:** Django 6.1's `BaseUserCreationForm.clean_username` records an error for a username that
+differs only in case and **returns `None`** rather than raising. Calling `.lower()` on that result caused a 500 error
+for "Existing" against "existing". Claude read Django's source to confirm, then fixed it by returning early when the
+parent has already rejected the username.
+
+**Testing:** 28 new tests in `test_accounts.py`, and the CSP inline-content test now also covers the registration
+pages. **247/247 passing on PostgreSQL.** `check` and `makemigrations --check` are clean, and `check --deploy` shows
+only W021. All 219 existing tests passed unchanged before the new tests were added, so existing behavior is preserved.
+
+**Independent verification by the developer:** the developer ran the full suite from their own macOS Terminal, outside
+Claude Code: **247 tests passed in 30.684 seconds on PostgreSQL**, matching Claude's run (247 passed, about 30.4 s).
+
 ---
 
 ## Roadmap

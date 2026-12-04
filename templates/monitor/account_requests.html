@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Account Requests{% endblock %}
+{% block heading %}Account Requests{% endblock %}
+
+{% block content %}
+<p class="notice">Approving activates the account with exactly one role: <strong>Viewer</strong> (read-only) or
+  <strong>Analyst</strong> (upload logs, update findings, IP lookups). Lead Analyst and administrator rights are never
+  granted here; every decision is recorded with your name and note.</p>
+
+<nav class="tabs" aria-label="Filter requests">
+  <a href="?status=pending" class="{% if status == 'pending' %}active{% endif %}">Pending ({{ counts.pending|default:0 }})</a>
+  <a href="?status=approved" class="{% if status == 'approved' %}active{% endif %}">Approved ({{ counts.approved|default:0 }})</a>
+  <a href="?status=rejected" class="{% if status == 'rejected' %}active{% endif %}">Rejected ({{ counts.rejected|default:0 }})</a>
+  <a href="?status=all" class="{% if status == 'all' %}active{% endif %}">All</a>
+</nav>
+
+{% if page.object_list %}
+<div class="request-list">
+  {% for r in page.object_list %}
+  <section class="card request">
+    <div class="card-head">
+      <h2><span class="mono">{{ r.user.username }}</span>{% if r.user.get_full_name %} <span class="muted">· {{ r.user.get_full_name }}</span>{% endif %}</h2>
+      <span class="pill pill-{{ r.status }}">{{ r.get_status_display }}</span>
+    </div>
+    <dl class="meta compact">
+      <dt>Email</dt><dd>{{ r.user.email }}</dd>
+      <dt>Requested (UTC)</dt><dd>{{ r.requested_at|date:"Y-m-d H:i" }}{% if r.requester_ip %} <span class="muted">from {{ r.requester_ip }}</span>{% endif %}</dd>
+      <dt>Reason</dt><dd>{{ r.reason|default:"—"|linebreaksbr }}</dd>
+      {% if r.status != 'pending' %}
+      <dt>Decision</dt><dd>{{ r.get_status_display }}{% if r.assigned_role %} as <strong>{{ r.assigned_role }}</strong>{% endif %} by {{ r.reviewed_by|default:"—" }} on {{ r.reviewed_at|date:"Y-m-d H:i" }} UTC</dd>
+      {% if r.review_note %}<dt>Note</dt><dd>{{ r.review_note|linebreaksbr }}</dd>{% endif %}
+      {% endif %}
+    </dl>
+    {% if r.status == 'pending' %}
+    <div class="decision-row">
+      <form method="post" action="{% url 'monitor:account_request_decide' r.pk %}" class="inline-decision">
+        {% csrf_token %}
+        <input type="hidden" name="decision" value="approve">
+        <label>Role
+          <select name="role" required>
+            {% for value, label in decision_form.fields.role.choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+          </select></label>
+        <label>Note <span class="muted">(optional)</span><input type="text" name="note" maxlength="1000"></label>
+        <button class="btn" type="submit">Approve</button>
+      </form>
+      <form method="post" action="{% url 'monitor:account_request_decide' r.pk %}" class="inline-decision">
+        {% csrf_token %}
+        <input type="hidden" name="decision" value="reject">
+        <label>Reason for rejection<input type="text" name="note" maxlength="1000" required></label>
+        <button class="btn btn-secondary" type="submit">Reject</button>
+      </form>
+    </div>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% include 'monitor/_pagination.html' %}
+{% else %}
+<div class="card empty"><p><strong>No {% if status != 'all' %}{{ status }} {% endif %}account requests.</strong></p></div>
+{% endif %}
+{% endblock %}

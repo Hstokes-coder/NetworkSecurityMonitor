@@ -14,7 +14,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 ## Contents
 
 - [Features](#features) · [Tech Stack](#tech-stack) · [Project Structure](#project-structure) · [Local Setup](#local-setup)
-- [Environment Variables](#environment-variables) · [Roles and Permissions](#roles-and-permissions) · [CSV Log Format](#csv-log-format)
+- [Environment Variables](#environment-variables) · [Roles and Permissions](#roles-and-permissions) · [Account Requests](#account-requests) · [CSV Log Format](#csv-log-format)
 - [Detection Logic](#detection-logic) · [IP Reputation (AbuseIPDB)](#ip-reputation-abuseipdb)
 - [MCP Server](#mcp-server-ai-agent-integration) · [Agent Skill](#agent-skill-security-findings-reports)
 - [Production Configuration](#production-configuration) · [Security Notes](#security-notes) · [Testing](#testing)
@@ -32,6 +32,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | Findings list (search, risk/status/verdict/rule/date filters, pagination) and detail page with evidence | ✅ Phase 2 |
 | Login and logout; every page requires authentication | ✅ Phase 2 Step 4 |
 | Role-based access: Viewer, Analyst, Lead Analyst | ✅ Phase 2 Step 4 |
+| Self-service account requests with administrator approval (Viewer or Analyst) | ✅ Post-Phase 6 |
 | Web CSV upload with validation and a size limit enforced while streaming | ✅ Phase 2 Step 4 |
 | Status and verdict updates in the UI with a required explanation (audit trail) | ✅ Phase 2 Step 4 |
 | AbuseIPDB IP reputation: cached manual lookups, rate-limit handling, reputation on findings | ✅ Phase 3 |
@@ -60,6 +61,8 @@ NetworkSecurityMonitor/
 │   ├── forms.py          # Upload, status, and verdict forms
 │   ├── uploads.py        # Upload handler enforcing the size limit while streaming
 │   ├── client_ip.py      # Proxy-aware client IP for login lockouts
+│   ├── accounts.py       # Account request creation and approval rules
+│   ├── ratelimit.py      # Registration rate limiting on the shared cache
 │   ├── markdown_render.py  # Safe (HTML-escaped) Markdown rendering for reports
 │   ├── abuseipdb.py      # AbuseIPDB client: caching, rate limits, error handling
 │   ├── mcp_server.py     # MCP server (stdio) and tool definitions
@@ -167,6 +170,36 @@ by default. Each page also checks a model permission. Groups are created automat
   the user and a timestamp, and shown on the finding's page.
 - Logout is POST-only, protected by CSRF. Sessions expire when the browser closes or after 8 hours.
 - Login redirects only to pages on this site (`next=` values pointing to other domains are ignored).
+
+## Account Requests
+
+People can ask for access from the login page (**Request an account** → `/accounts/register/`). Requests must be approved
+by an administrator before the account can sign in.
+
+**For applicants:** the form asks for a username, email, optional name, password (twice), an optional reason, and
+confirmation of authorized use. After submitting, signing in shows "awaiting administrator approval" until a decision is
+made, or "not approved" if the request was rejected. Both messages appear only if the correct password is entered;
+anyone else sees the normal invalid-login message.
+
+**For administrators:** the **Account Requests** page (with a pending-count badge in the navigation) lists pending
+requests, oldest first, with tabs for approved and rejected ones. **Approve** activates the account with exactly one role,
+**Viewer** or **Analyst**. **Reject** requires a reason. Every decision records the reviewer, time, role and note.
+By default only superusers can review requests: the `monitor.approve_accountrequest` permission belongs to no role group.
+In Django admin, account requests are read-only.
+
+**Security controls**
+
+| Threat | Control |
+|---|---|
+| Self-granted privileges | The form has no role, staff or permission fields, and any extra POST fields are ignored. New users are created **inactive**, not staff or superuser, with no groups or permissions. |
+| Escalation at approval | The role is checked on the server against Viewer and Analyst only (Lead Analyst and admin rights are never granted here). Approval also clears staff, superuser and individual permissions and sets the groups to exactly the chosen role. |
+| Tampering with other accounts | Only users that came through a request can be decided, and only while pending. Decided requests can't be changed. Admin-created accounts have no request. |
+| Impersonation | Reserved usernames (`admin`, `root`, `mcp-agent` and others) are blocked. Usernames and emails are unique regardless of case. |
+| Weak passwords | Django validators: **minimum 12 characters** (raised from 8, applies to every new password), not common, not entirely numeric, not similar to the username, name or email |
+| Automated sign-ups | Per client IP on the shared cache: 10 attempts per hour (including invalid ones) and 3 new requests per day, plus a site-wide cap of 100 pending requests. Limits return HTTP 429. A hidden honeypot field silently discards bots. |
+| CSRF and login brute force | CSRF on every form; login lockout (django-axes) still applies |
+
+Settings: `REGISTRATION_MAX_ATTEMPTS_PER_HOUR`, `REGISTRATION_MAX_ACCOUNTS_PER_DAY`, `REGISTRATION_MAX_PENDING`.
 
 ## CSV Log Format
 
@@ -421,7 +454,8 @@ See `.env.example`.
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **219/219 passing** (Phase 6 Step 1).
+`test_network_security_monitor` database. Current status: **247/247 passing**. Independently confirmed by the developer from a macOS Terminal on 2026-12-04:
+all 247 tests passed in 30.684 seconds against PostgreSQL.
 
 | Module | Covers |
 |---|---|
@@ -435,6 +469,7 @@ The test suite runs against PostgreSQL. Django creates and drops a temporary
 | `test_ip_reputation_views.py` | Reputation page, lookup permissions, safe redirects, finding and list integration, no lookups on upload |
 | `test_reports.py` | Safe Markdown renderer (XSS cases), `save_report` service and protocol, Reports pages, permissions, download |
 | `test_report_skill.py` | Skill frontmatter (only read-only tools pre-approved), and every check in `check_report.py` including exit codes |
+| `test_accounts.py` | Registration (public page, inactive role-less users, ignored escalation fields, password rules, reserved and duplicate names and emails, honeypot, CSRF), rate limits (per-IP attempts and accounts, pending cap), pending and rejected login messages, approval (admins only, Viewer/Analyst only, privilege stripping, rejection note, no re-decisions, read-only admin) |
 | `test_production.py` | Login lockout (5th failure, per user and IP, reset, expiry, no stored passwords), proxy-aware client IP and spoofing, shared database cache across connections, CSP and no inline styles or scripts, production cookies, storage and limits, `DATABASE_URL` parsing |
 | `test_mcp.py` | Agent account setup; every tool's service logic and permissions; end-to-end MCP protocol calls (tool list and annotations, structured output, schema validation, audit trail, error messages, no key leakage) |
 

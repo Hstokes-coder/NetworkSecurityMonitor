@@ -134,7 +134,8 @@ class SecurityHeaderTests(TestCase):
         self.client.force_login(make_user('analyst', ANALYST))
         for url in [reverse('monitor:dashboard'), reverse('monitor:findings'), reverse('monitor:logs'),
                     reverse('monitor:upload_logs'), reverse('monitor:reports'),
-                    reverse('monitor:ip_reputation') + '?ip=8.8.8.8', reverse('login')]:
+                    reverse('monitor:ip_reputation') + '?ip=8.8.8.8', reverse('login'), reverse('register'),
+                    reverse('register_done')]:
             with self.subTest(url=url):
                 html = self.client.get(url).content.decode()
                 self.assertNotIn('style="', html)

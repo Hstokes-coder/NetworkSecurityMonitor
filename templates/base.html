@@ -28,6 +28,9 @@
         {% if perms.monitor.view_ipreputation %}
         <a href="{% url 'monitor:ip_reputation' %}" class="{% if name == 'ip_reputation' %}active{% endif %}">IP Reputation</a>
         {% endif %}
+        {% if perms.monitor.approve_accountrequest %}
+        <a href="{% url 'monitor:account_requests' %}" class="{% if name == 'account_requests' %}active{% endif %}">Account Requests{% if pending_account_requests %} <span class="nav-badge" aria-label="{{ pending_account_requests }} pending">{{ pending_account_requests }}</span>{% endif %}</a>
+        {% endif %}
         {% if perms.monitor.view_securityreport %}
         <a href="{% url 'monitor:reports' %}" class="{% if name == 'reports' or name == 'report_detail' %}active{% endif %}">Reports</a>
         {% endif %}

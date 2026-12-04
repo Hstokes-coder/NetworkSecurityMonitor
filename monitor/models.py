@@ -278,3 +278,36 @@ class SecurityReport(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class AccountRequest(models.Model):
+    """A self-service request for a user account, pending administrator approval.
+
+    The requested user is created inactive with no roles; only an administrator
+    (permission monitor.approve_accountrequest, held by no role group) can
+    activate it and assign the Viewer or Analyst role.
+    """
+
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        APPROVED = 'approved', 'Approved'
+        REJECTED = 'rejected', 'Rejected'
+
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='account_request')
+    reason = models.TextField(max_length=500, blank=True, help_text='Why the applicant needs access.')
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    requested_at = models.DateTimeField(auto_now_add=True)
+    requester_ip = models.GenericIPAddressField(null=True, blank=True, help_text='For abuse review.')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name='+')
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    assigned_role = models.CharField(max_length=50, blank=True)
+    review_note = models.TextField(max_length=1000, blank=True)
+
+    class Meta:
+        ordering = ['-requested_at']
+        indexes = [models.Index(fields=['status', 'requested_at'])]
+        permissions = [('approve_accountrequest', 'Can approve or reject account requests')]
+
+    def __str__(self):
+        return f'{self.user.get_username()} ({self.get_status_display()})'

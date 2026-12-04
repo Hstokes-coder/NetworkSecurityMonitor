@@ -96,6 +96,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'monitor.context_processors.pending_account_requests',
             ],
         },
     },
@@ -148,7 +149,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 12}},
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
@@ -225,6 +226,11 @@ AXES_CLIENT_IP_CALLABLE = 'monitor.client_ip.get_client_ip'
 # Number of reverse proxies in front of Django that append to X-Forwarded-For.
 # 0 (default) ignores the header entirely, so clients cannot spoof their IP.
 TRUSTED_PROXY_COUNT = int(os.environ.get('DJANGO_TRUSTED_PROXY_COUNT', '0'))
+
+# Self-service account requests (per client IP, on the shared cache).
+REGISTRATION_MAX_ATTEMPTS_PER_HOUR = int(os.environ.get('REGISTRATION_MAX_ATTEMPTS_PER_HOUR', '10'))
+REGISTRATION_MAX_ACCOUNTS_PER_DAY = int(os.environ.get('REGISTRATION_MAX_ACCOUNTS_PER_DAY', '3'))
+REGISTRATION_MAX_PENDING = int(os.environ.get('REGISTRATION_MAX_PENDING', '100'))  # site-wide cap
 
 
 # ---------------------------------------------------------------------------

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Request received{% endblock %}
+{% block body %}
+<main class="auth-wrap">
+  <div class="card auth-card">
+    <div class="brand auth-brand">{% include 'partials/shield.svg' %}<span>NetSec Monitor</span></div>
+    <h1>Request received</h1>
+    <p class="muted">Your account request is awaiting administrator approval. You will be able to sign in once it
+      has been approved and a role assigned.</p>
+    <a class="btn" href="{% url 'login' %}">Back to sign in</a>
+  </div>
+</main>
+{% endblock %}

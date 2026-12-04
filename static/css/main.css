@@ -235,3 +235,27 @@ svg.gauge { display: block; width: 100%; }
 .rep-fill-low { fill: var(--low); }
 .rep-fill-medium { fill: var(--medium); }
 .rep-fill-high { fill: var(--critical); }
+
+/* ---- Account requests ---- */
+.auth-card-wide { max-width: 520px; }
+.auth-alt { margin: 16px 0 0; font-size: 14px; color: var(--muted); text-align: center; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.stack input[type=email] { background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 8px 10px; font: inherit; font-size: 14px; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }  /* honeypot */
+.nav-badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 6px; border-radius: 999px;
+  background: var(--warn); color: #04101f; font-size: 11px; font-weight: 700; text-align: center; line-height: 18px; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tabs a { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.tabs a.active { border-color: var(--accent); color: var(--accent); background: rgba(62, 166, 255, .1); }
+.request-list { display: flex; flex-direction: column; gap: 14px; }
+.pill-pending { color: var(--warn); }
+.pill-approved { color: var(--ok); }
+.pill-rejected { color: var(--danger); }
+.decision-row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.inline-decision { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.inline-decision label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); flex: 1; min-width: 140px; }
+.inline-decision input, .inline-decision select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 14px; }
+.inline-decision .btn { margin-top: 0; }
+@media (max-width: 860px) { .form-row, .decision-row { grid-template-columns: 1fr; } }

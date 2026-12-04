@@ -8,7 +8,7 @@ from datetime import date
 
 from django.conf import settings
 from django.contrib import messages
-from django.contrib.auth.decorators import permission_required
+from django.contrib.auth.decorators import login_not_required, permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery
@@ -20,7 +20,8 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from . import abuseipdb
-from .forms import FindingStatusForm, FindingVerdictForm, IPLookupForm, LogUploadForm
+from .forms import (AccountDecisionForm, AccountRequestForm, FindingStatusForm, FindingVerdictForm, IPLookupForm,
+                    LogUploadForm)
 from .markdown_render import render_markdown
 from .models import Finding, IPReputation, LogUpload, NetworkEvent, SecurityReport
 from .parsers import LogImportError, import_log_csv
@@ -339,3 +340,97 @@ def report_download(request, pk):
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
     response['X-Content-Type-Options'] = 'nosniff'
     return response
+
+
+# ---------------------------------------------------------------------------
+# Account requests (self-service registration + administrator approval)
+# ---------------------------------------------------------------------------
+
+def _registration_limited(request, ip):
+    """Count this attempt; True if the IP exceeded the hourly attempt limit."""
+    from .ratelimit import hit
+    return hit(f'register:attempts:{ip}', settings.REGISTRATION_MAX_ATTEMPTS_PER_HOUR, 3600)
+
+
+@login_not_required
+def register(request):
+    from .accounts import create_request
+    from .client_ip import get_client_ip
+    from .models import AccountRequest
+    from .ratelimit import count, hit
+
+    if request.user.is_authenticated:
+        return redirect('monitor:dashboard')
+    ip = get_client_ip(request) or 'unknown'
+    if request.method == 'POST':
+        if _registration_limited(request, ip):
+            return render(request, 'registration/register_limited.html', status=429)
+        form = AccountRequestForm(request.POST)
+        if form.is_bot():
+            return redirect('register_done')  # silently discard; reveal nothing to the bot
+        if form.is_valid():
+            accounts_key = f'register:accounts:{ip}'
+            if count(accounts_key) >= settings.REGISTRATION_MAX_ACCOUNTS_PER_DAY:
+                return render(request, 'registration/register_limited.html', status=429)
+            pending = AccountRequest.objects.filter(status=AccountRequest.Status.PENDING).count()
+            if pending >= settings.REGISTRATION_MAX_PENDING:
+                form.add_error(None, 'New account requests are temporarily closed. Please try again later '
+                                     'or contact an administrator.')
+            else:
+                d = form.cleaned_data
+                create_request(username=d['username'], email=d['email'], password=d['password1'],
+                               first_name=d['first_name'], last_name=d['last_name'], reason=d['reason'],
+                               ip=None if ip == 'unknown' else ip)
+                hit(accounts_key, settings.REGISTRATION_MAX_ACCOUNTS_PER_DAY, 86400)
+                return redirect('register_done')
+        status = 400
+    else:
+        form, status = AccountRequestForm(), 200
+    return render(request, 'registration/register.html', {'form': form}, status=status)
+
+
+@login_not_required
+def register_done(request):
+    return render(request, 'registration/register_done.html')
+
+
+@require_perm('monitor.approve_accountrequest')
+def account_requests(request):
+    from .models import AccountRequest
+    status = request.GET.get('status', 'pending')
+    if status not in {'pending', 'approved', 'rejected', 'all'}:
+        status = 'pending'
+    qs = AccountRequest.objects.select_related('user', 'reviewed_by')
+    if status != 'all':
+        qs = qs.filter(status=status)
+    order = 'requested_at' if status == 'pending' else '-requested_at'  # oldest pending first
+    query = request.GET.copy()
+    query.pop('page', None)
+    return render(request, 'monitor/account_requests.html', {
+        'page': Paginator(qs.order_by(order), 25).get_page(request.GET.get('page')),
+        'status': status, 'querystring': query.urlencode(),
+        'counts': dict(AccountRequest.objects.values_list('status').annotate(n=Count('id'))),
+        'decision_form': AccountDecisionForm(),
+    })
+
+
+@require_POST
+@require_perm('monitor.approve_accountrequest')
+def account_request_decide(request, pk):
+    from .accounts import AccountRequestError, approve, reject
+    form = AccountDecisionForm(request.POST)
+    if not form.is_valid():
+        errors = '; '.join(e for errs in form.errors.values() for e in errs)
+        messages.error(request, f'Request not updated: {errors}')
+        return redirect('monitor:account_requests')
+    d = form.cleaned_data
+    try:
+        if d['decision'] == 'approve':
+            req = approve(pk, reviewer=request.user, role=d['role'], note=d['note'])
+            messages.success(request, f'Approved "{req.user.get_username()}" as {req.assigned_role}.')
+        else:
+            req = reject(pk, reviewer=request.user, note=d['note'])
+            messages.success(request, f'Rejected the request from "{req.user.get_username()}".')
+    except AccountRequestError as exc:
+        messages.error(request, str(exc))
+    return redirect('monitor:account_requests')
