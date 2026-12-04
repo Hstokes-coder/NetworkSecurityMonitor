@@ -1,0 +1,75 @@
+{% extends 'base.html' %}
+{% block title %}Finding #{{ finding.pk }}{% endblock %}
+{% block heading %}Finding #{{ finding.pk }}{% endblock %}
+
+{% block content %}
+<p><a class="link" href="{% url 'monitor:findings' %}">← All findings</a></p>
+
+{% if finding.is_confirmed %}
+  <div class="banner banner-confirmed"><strong>Confirmed attack.</strong> An analyst has verified that this activity was malicious.</div>
+{% else %}
+  <div class="banner banner-suspected"><strong>Suspicious activity: not confirmed.</strong> This finding was generated automatically from log patterns and has not been verified as an attack.</div>
+{% endif %}
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>{{ finding.title }}</h2>{% include 'monitor/_risk_badge.html' %}</div>
+    <div class="description">{{ finding.description|linebreaks }}</div>
+    {% if finding.analyst_notes %}<h3>Analyst notes</h3><div class="description">{{ finding.analyst_notes|linebreaks }}</div>{% endif %}
+  </div>
+  <div class="card">
+    <dl class="meta">
+      <dt>Status</dt><dd>{{ finding.get_status_display }}</dd>
+      <dt>Verdict</dt><dd>{% include 'monitor/_verdict_badge.html' %}</dd>
+      <dt>Detection rule</dt><dd>{{ finding.get_rule_display }}</dd>
+      <dt>Source IP</dt><dd class="mono">{{ finding.source_ip|default:"—" }}</dd>
+      <dt>Destination IP</dt><dd class="mono">{{ finding.destination_ip|default:"multiple" }}</dd>
+      <dt>First seen (UTC)</dt><dd>{{ finding.first_seen|date:"Y-m-d H:i:s"|default:"—" }}</dd>
+      <dt>Last seen (UTC)</dt><dd>{{ finding.last_seen|date:"Y-m-d H:i:s"|default:"—" }}</dd>
+      <dt>Linked events</dt><dd>{{ finding.event_count }}</dd>
+      <dt>Log upload</dt><dd>{{ finding.upload.original_filename|default:"—" }}</dd>
+      <dt>Created</dt><dd>{{ finding.created_at|date:"Y-m-d H:i" }}</dd>
+      {% if finding.resolved_at %}<dt>Closed</dt><dd>{{ finding.resolved_at|date:"Y-m-d H:i" }}</dd>{% endif %}
+    </dl>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Triggering network events</h2>
+    {% if events_truncated %}<span class="muted">Showing first {{ events_shown }} of {{ finding.event_count }}</span>{% endif %}</div>
+  {% if events %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Time (UTC)</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Action</th><th class="num">Bytes</th></tr></thead>
+    <tbody>
+    {% for e in events %}
+      <tr><td class="nowrap">{{ e.timestamp|date:"Y-m-d H:i:s" }}</td>
+          <td class="mono">{{ e.src_ip }}{% if e.src_port is not None %}:{{ e.src_port }}{% endif %}</td>
+          <td class="mono">{{ e.dst_ip }}:{{ e.dst_port }}</td>
+          <td>{{ e.protocol }}</td>
+          <td><span class="pill pill-action-{{ e.action|lower }}">{{ e.get_action_display }}</span></td>
+          <td class="num">{{ e.bytes_sent }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<p class="muted">No linked events.</p>{% endif %}
+</section>
+
+<section class="card">
+  <div class="card-head"><h2>Audit trail</h2></div>
+  {% if history %}
+  <table class="table">
+    <thead><tr><th>When</th><th>Change</th><th>By</th><th>Note</th></tr></thead>
+    <tbody>
+    {% for h in history %}
+      <tr><td class="nowrap">{{ h.changed_at|date:"Y-m-d H:i" }}</td>
+          <td>{% if h.old_status != h.new_status %}Status: {{ h.get_old_status_display }} → {{ h.get_new_status_display }}{% endif %}
+              {% if h.new_verdict and h.old_verdict != h.new_verdict %}<div>Verdict: {{ h.get_old_verdict_display }} → {{ h.get_new_verdict_display }}</div>{% endif %}</td>
+          <td>{{ h.changed_by|default:h.actor|default:"—" }}</td><td>{{ h.note }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p class="muted">No changes yet. Status and verdict changes will be recorded here.</p>{% endif %}
+</section>
+{% endblock %}

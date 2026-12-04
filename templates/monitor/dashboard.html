@@ -15,38 +15,64 @@
 <section class="grid-2">
   <div class="card">
     <div class="card-head">
-      <h2>Recent Findings</h2>
-      <a class="link" href="{% url 'monitor:findings' %}">View all →</a>
+      <h2>Recent Open Findings</h2>
+      <a class="link" href="{% url 'monitor:findings' %}?status=active">View all →</a>
     </div>
     {% if recent_findings %}
       <table class="table">
-        <thead><tr><th>Finding</th><th>Source IP</th><th>Risk</th><th>Status</th></tr></thead>
+        <thead><tr><th>Finding</th><th>Source IP</th><th>Risk</th><th>Verdict</th><th>Status</th></tr></thead>
         <tbody>
-        {% for f in recent_findings %}
-          <tr><td>{{ f.title }}</td><td class="mono">{{ f.source_ip }}</td>
-              <td><span class="badge risk-{{ f.risk|lower }}">{{ f.risk }}</span></td><td>{{ f.status }}</td></tr>
+        {% for finding in recent_findings %}
+          <tr>
+            <td><a class="row-link" href="{% url 'monitor:finding_detail' finding.pk %}">{{ finding.title }}</a></td>
+            <td class="mono">{{ finding.source_ip|default:"—" }}</td>
+            <td>{% include 'monitor/_risk_badge.html' %}</td>
+            <td>{% include 'monitor/_verdict_badge.html' %}</td>
+            <td>{{ finding.get_status_display }}</td>
+          </tr>
         {% endfor %}
         </tbody>
       </table>
     {% else %}
       <div class="empty">
-        <p><strong>No findings yet.</strong></p>
-        <p>Upload a CSV network log to begin analysis.</p>
-        <a class="btn" href="{% url 'monitor:logs' %}">Upload logs</a>
+        <p><strong>No open findings.</strong></p>
+        <p>Import a CSV network log to begin analysis.</p>
+        <a class="btn" href="{% url 'monitor:logs' %}">Network logs</a>
       </div>
     {% endif %}
   </div>
 
   <div class="card">
-    <div class="card-head"><h2>Findings by Risk Level</h2></div>
+    <div class="card-head"><h2>Open Findings by Risk</h2></div>
     <ul class="risk-list">
       {% for r in risk_breakdown %}
       <li>
-        <span class="badge risk-{{ r.level|lower }}">{{ r.level }}</span>
+        <a href="{% url 'monitor:findings' %}?status=active&risk={{ r.value }}"><span class="badge risk-{{ r.level|lower }}">{{ r.level }}</span></a>
         <span class="risk-count">{{ r.count }}</span>
       </li>
       {% endfor %}
     </ul>
   </div>
+</section>
+
+<section class="card">
+  <div class="card-head">
+    <h2>Recent Log Uploads</h2>
+    <a class="link" href="{% url 'monitor:logs' %}">View all →</a>
+  </div>
+  {% if recent_uploads %}
+    <table class="table">
+      <thead><tr><th>File</th><th>Uploaded</th><th>Status</th><th class="num">Imported</th><th class="num">Rejected</th></tr></thead>
+      <tbody>
+      {% for u in recent_uploads %}
+        <tr><td>{{ u.original_filename }}</td><td>{{ u.uploaded_at|date:"Y-m-d H:i" }}</td>
+            <td><span class="pill pill-{{ u.status }}">{{ u.get_status_display }}</span></td>
+            <td class="num">{{ u.imported_rows }}</td><td class="num">{{ u.rejected_rows }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  {% else %}
+    <p class="muted">No logs imported yet.</p>
+  {% endif %}
 </section>
 {% endblock %}

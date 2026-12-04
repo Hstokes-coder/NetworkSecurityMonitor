@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Network Logs{% endblock %}
+{% block heading %}Network Logs{% endblock %}
+
+{% block content %}
+<p class="notice">Import CSV network logs from authorized lab environments only. The web upload form arrives in the next step;
+for now use <code>python manage.py import_logs &lt;file.csv&gt;</code>. Detection rules run automatically after each import.</p>
+
+<div class="card">
+  <div class="card-head"><h2>{{ page.paginator.count }} upload{{ page.paginator.count|pluralize }}</h2></div>
+  {% if page.object_list %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>File</th><th>Uploaded (UTC)</th><th>Status</th><th class="num">Rows</th><th class="num">Imported</th><th class="num">Rejected</th><th class="num">Findings</th></tr></thead>
+    <tbody>
+    {% for u in page.object_list %}
+      <tr>
+        <td>{{ u.original_filename }}
+          {% if u.errors %}<details class="errors"><summary>{{ u.rejected_rows }} row error{{ u.rejected_rows|pluralize }}</summary>
+            <ul>{% for e in u.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+            {% if u.rejected_rows > u.errors|length %}<p class="muted">Showing first {{ u.errors|length }}.</p>{% endif %}</details>{% endif %}
+        </td>
+        <td class="nowrap">{{ u.uploaded_at|date:"Y-m-d H:i" }}</td>
+        <td><span class="pill pill-{{ u.status }}">{{ u.get_status_display }}</span></td>
+        <td class="num">{{ u.total_rows }}</td><td class="num">{{ u.imported_rows }}</td>
+        <td class="num">{{ u.rejected_rows }}</td><td class="num">{{ u.finding_count }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include 'monitor/_pagination.html' %}
+  {% else %}
+    <div class="empty"><p><strong>No logs imported yet.</strong></p><p>Try <code>python manage.py import_logs sample_data/lab_network_logs.csv</code></p></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -99,6 +99,12 @@ class Finding(models.Model):
         LARGE_TRANSFER = 'large_transfer', 'Large Data Transfer'
         MANUAL = 'manual', 'Manual'
 
+    class Verdict(models.TextChoices):
+        # Automated detections are never "confirmed": a person (or an audited
+        # agent action) must confirm that the activity was a real attack.
+        SUSPECTED = 'suspected', 'Suspicious activity'
+        CONFIRMED = 'confirmed', 'Confirmed attack'
+
     CLOSED_STATUSES = {Status.RESOLVED, Status.FALSE_POSITIVE}
 
     title = models.CharField(max_length=200)
@@ -106,6 +112,7 @@ class Finding(models.Model):
     rule = models.CharField(max_length=20, choices=Rule.choices, default=Rule.MANUAL)
     risk_level = models.PositiveSmallIntegerField(choices=Risk.choices, default=Risk.MEDIUM)
     status = models.CharField(max_length=15, choices=Status.choices, default=Status.OPEN)
+    verdict = models.CharField(max_length=10, choices=Verdict.choices, default=Verdict.SUSPECTED)
     source_ip = models.GenericIPAddressField(null=True, blank=True)
     destination_ip = models.GenericIPAddressField(null=True, blank=True)
     upload = models.ForeignKey(LogUpload, null=True, blank=True, on_delete=models.CASCADE, related_name='findings')
@@ -134,23 +141,44 @@ class Finding(models.Model):
     def is_open(self):
         return self.status not in self.CLOSED_STATUSES
 
+    @property
+    def is_confirmed(self):
+        return self.verdict == self.Verdict.CONFIRMED
+
     def set_status(self, new_status, user=None, note='', actor=''):
         """Change status and record the transition in the audit trail.
 
         `actor` identifies non-user callers (e.g. 'mcp-agent') for the audit log.
+        Marking a finding a false positive also withdraws any "confirmed" verdict.
         Returns the FindingStatusChange, or None if the status was unchanged.
         """
         new_status = self.Status(new_status)  # raises ValueError for invalid values
         if new_status == self.status:
             return None
+        new_verdict = self.Verdict.SUSPECTED if new_status == self.Status.FALSE_POSITIVE else self.verdict
+        return self._record_change(new_status, new_verdict, user, actor, note)
+
+    def set_verdict(self, new_verdict, user=None, note='', actor=''):
+        """Confirm (or withdraw confirmation of) an attack, recorded in the audit trail."""
+        new_verdict = self.Verdict(new_verdict)
+        if new_verdict == self.verdict:
+            return None
+        if new_verdict == self.Verdict.CONFIRMED and self.status == self.Status.FALSE_POSITIVE:
+            raise ValueError('A false-positive finding cannot be confirmed; reopen it first.')
+        return self._record_change(self.status, new_verdict, user, actor, note)
+
+    def _record_change(self, new_status, new_verdict, user, actor, note):
         with transaction.atomic():
             change = FindingStatusChange.objects.create(
                 finding=self, old_status=self.status, new_status=new_status,
+                old_verdict=self.verdict, new_verdict=new_verdict,
                 changed_by=user, actor=actor, note=note,
             )
+            if new_status != self.status:
+                self.resolved_at = timezone.now() if new_status in self.CLOSED_STATUSES else None
             self.status = new_status
-            self.resolved_at = timezone.now() if new_status in self.CLOSED_STATUSES else None
-            self.save(update_fields=['status', 'resolved_at', 'updated_at'])
+            self.verdict = new_verdict
+            self.save(update_fields=['status', 'verdict', 'resolved_at', 'updated_at'])
         return change
 
 
@@ -158,6 +186,8 @@ class FindingStatusChange(models.Model):
     finding = models.ForeignKey(Finding, on_delete=models.CASCADE, related_name='status_history')
     old_status = models.CharField(max_length=15, choices=Finding.Status.choices)
     new_status = models.CharField(max_length=15, choices=Finding.Status.choices)
+    old_verdict = models.CharField(max_length=10, choices=Finding.Verdict.choices, blank=True)
+    new_verdict = models.CharField(max_length=10, choices=Finding.Verdict.choices, blank=True)
     changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     actor = models.CharField(max_length=50, blank=True, help_text='Non-user actor, e.g. "mcp-agent".')
     note = models.TextField(blank=True)

@@ -150,8 +150,10 @@ def parse_csv_text(text):
     return result
 
 
-def import_log_csv(uploaded_file, user=None):
-    """Validate, parse, and store an uploaded CSV file. Returns the LogUpload.
+def import_log_csv(uploaded_file, user=None, detect=True):
+    """Validate, parse, and store an uploaded CSV file, then run detection rules.
+
+    Returns the LogUpload. Detection runs in the same transaction as the import.
 
     Raises LogImportError when the file cannot be imported at all.
     """
@@ -202,6 +204,9 @@ def import_log_csv(uploaded_file, user=None):
                 (NetworkEvent(upload=upload, **kwargs) for kwargs in result.events),
                 batch_size=BULK_BATCH_SIZE,
             )
+            if detect and result.events:
+                from .detection import run_detection  # local import avoids a cycle
+                run_detection(upload)
     except IntegrityError:
         # Lost a race with a concurrent upload of the same file.
         raise LogImportError('This file was already imported.')

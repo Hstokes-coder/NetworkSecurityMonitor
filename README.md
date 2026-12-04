@@ -12,9 +12,12 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | Feature | Status |
 |---|---|
 | Django project, secure settings, PostgreSQL configuration | ✅ Phase 1 |
-| Security monitoring dashboard with navigation | ✅ Phase 1 (layout) |
-| CSV network log upload and parsing | ⏳ Phase 2 |
-| Security findings with risk levels (Critical/High/Medium/Low) and status tracking | ⏳ Phase 2 |
+| Security monitoring dashboard with navigation | ✅ Phase 1 (layout), Phase 2 (live data) |
+| CSV network log parsing with row-level validation (`import_logs` command) | ✅ Phase 2 |
+| Rule-based detection: port scan, brute force, sensitive ports, large transfers | ✅ Phase 2 |
+| Security findings with risk levels, suspicious/confirmed verdicts, and an audit trail | ✅ Phase 2 |
+| Findings list (filters, pagination) and detail page with triggering events | ✅ Phase 2 |
+| Web upload form, status updates in the UI, login requirement | ⏳ Phase 2 Step 4 |
 | AbuseIPDB IP reputation checks | ⏳ Phase 3 |
 | MCP server (retrieve alerts, review findings, check IPs, update finding status) | ⏳ Phase 4 |
 | Agent Skill for security findings reports | ⏳ Phase 5 |
@@ -32,10 +35,14 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 ```
 network_security_monitor/
 ├── config/               # Django project settings, URLs, WSGI/ASGI
-├── monitor/              # Main app: views, URLs, tests (models in Phase 2)
+├── monitor/              # Main app
+│   ├── models.py         # LogUpload, NetworkEvent, Finding, FindingStatusChange
+│   ├── parsers.py        # CSV validation and import
+│   ├── detection.py      # Detection rules
+│   └── management/commands/  # import_logs, run_detection
 ├── templates/            # base.html layout + monitor/ page templates
 ├── static/css/main.css   # Dashboard theme
-├── sample_data/          # Synthetic/authorized sample CSV logs
+├── sample_data/          # Synthetic lab CSV logs and the seeded generator script
 ├── docs/                 # Development log and documentation
 ├── .env.example          # Template for environment variables (no secrets)
 ├── manage.py
@@ -76,6 +83,11 @@ network_security_monitor/
    ```
    Open http://127.0.0.1:8000/.
 
+5. **Load the synthetic lab data** (optional)
+   ```bash
+   python manage.py import_logs sample_data/lab_network_logs.csv sample_data/lab_network_logs_with_errors.csv
+   ```
+
 ## Environment Variables
 
 | Variable | Purpose | Default |
@@ -89,6 +101,67 @@ network_security_monitor/
 | `ABUSEIPDB_API_KEY` | AbuseIPDB API key (Phase 3) | empty |
 | `ABUSEIPDB_MAX_AGE_DAYS` | Report lookback window | `90` |
 
+## CSV Log Format
+
+| Column | Required | Rules |
+|---|---|---|
+| `timestamp` | yes | ISO 8601, e.g. `2026-12-01T14:03:22Z`. Naive times are treated as UTC. |
+| `src_ip`, `dst_ip` | yes | Valid IPv4 or IPv6 address |
+| `dst_port` | yes | Integer from 0 to 65535 |
+| `protocol` | yes | `TCP`, `UDP`, `ICMP`, `OTHER` (case-insensitive) |
+| `action` | yes | `ALLOW`/`DENY`/`DROP`, plus aliases `ACCEPT`, `PERMIT`, `PASS`, `REJECT`, `BLOCK` |
+| `src_port` | no | Integer from 0 to 65535, or blank |
+| `bytes_sent` | no | Non-negative integer, or blank (treated as 0) |
+
+Files must be UTF-8 `.csv` files of 5 MB or less (`MAX_LOG_UPLOAD_SIZE`). Invalid rows are skipped and reported with
+their line number; valid rows are still imported. Re-importing an identical file is rejected.
+
+## Detection Logic
+
+Detection runs automatically after each import, over that upload's events. Thresholds are in
+`settings.DETECTION`; the numeric ones can be overridden with environment variables such as
+`DETECTION_PORT_SCAN_MIN_PORTS=30`.
+
+| Rule | Fires when (default thresholds) | Risk |
+|---|---|---|
+| **Port scan** | One source reaches **≥ 20 distinct ports** on one target within **5 minutes** | High |
+| **Potential brute force** (repeated denied) | **≥ 20 denied or dropped** attempts from one source to the **same target and port** within **10 minutes** | Critical for SSH (22) or RDP (3389), otherwise High |
+| **Sensitive port access** | An **allowed** connection to Telnet 23, SMB 445, RDP 3389, MS SQL 1433, MySQL 3306 or PostgreSQL 5432 | High if the source is external, Medium if it is internal (RFC 1918) |
+| **Large data transfer** | One source sends **≥ 500 MB** to one destination within **60 minutes** (allowed traffic only) | High |
+
+How it works:
+
+- **Sliding time windows.** Events are grouped (for example by source and target) and a time window
+  slides over them in time order. Only events inside a window that crosses the threshold are linked
+  to the finding, so background traffic from the same IP is not included.
+- **One finding per rule, per source IP, per upload.** This is enforced by a database constraint.
+  Re-running detection (`python manage.py run_detection`) creates no duplicates and never overwrites
+  an analyst's status changes.
+- **Evidence.** Each finding stores its linked events, the event count, and first-seen and last-seen timestamps.
+- **The brute-force rule groups by target port**, so a port scan, which touches each port once, does not
+  also trigger it.
+
+### Suspicious activity vs. confirmed attacks
+
+Every automated finding has the verdict **Suspicious activity**. Its title uses hedged wording
+("Possible", "Potential", "Unusually") and its description says it needs analyst review. Only an explicit,
+audited action (`Finding.set_verdict('confirmed')`) can mark a finding as a **Confirmed attack**.
+Marking a finding as a false positive withdraws any confirmation. Status (Open, Investigating, Resolved,
+False Positive) tracks the workflow; the verdict tracks what the activity actually was.
+
+### Known limitations
+
+- **Per-upload scope.** Activity split across two uploaded files is not correlated.
+- **Fixed thresholds, no baseline.** The rules do not learn normal behavior per host, so a busy legitimate
+  host (for example a backup server) can trigger the large-transfer rule. A slow scan below the rate
+  threshold (fewer than 20 ports in 5 minutes) is missed.
+- **Vertical scans only.** One port probed across many hosts (a horizontal scan) is not detected yet.
+- **Firewall logs show connections, not outcomes.** The brute-force rule cannot see login attempts or
+  whether any attempt succeeded, so it reports *potential* brute force.
+- **The sensitive-port rule has no allowlist,** so authorized administration (for example RDP from an
+  admin jump host) is flagged Medium and has to be closed as expected activity.
+- **Internal vs. external** is decided only by RFC 1918 ranges (configurable with `INTERNAL_NETWORKS`).
+
 ## Security Notes
 
 - **Secrets never live in code.** `.env` is git-ignored; only `.env.example` with placeholders is committed.
@@ -96,12 +169,18 @@ network_security_monitor/
 - **Production hardening is automatic when DEBUG is off:** HTTPS redirect, secure session and CSRF
   cookies, HSTS, `X-Frame-Options: DENY`, `nosniff`, and a same-origin referrer policy.
 - The app connects to PostgreSQL with a **dedicated least-privilege role**, not the `postgres` superuser.
-- Only **synthetic or authorized lab data** is used for log analysis.
+- Only **synthetic or authorized lab data** is used for log analysis. The sample files use only
+  RFC 1918 (10.10.0.0/24) and RFC 5737 documentation addresses.
+- **Uploaded CSV files are not stored.** They are validated, parsed into the database, and discarded.
+  Values from the CSV are HTML-escaped wherever they are displayed.
+- ⚠️ **Pages do not require login yet.** Authentication is added in Phase 2 Step 4, before any deployment.
 
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **7/7 passing** (Phase 1).
+`test_network_security_monitor` database. Current status: **62/62 passing** (Phase 2 Step 3), covering
+settings security, models and the audit trail, CSV parsing, every detection rule (including false-positive
+cases), and the pages.
 
 ```bash
 python manage.py test

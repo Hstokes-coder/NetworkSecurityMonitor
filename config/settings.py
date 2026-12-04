@@ -155,6 +155,32 @@ MAX_LOG_UPLOAD_SIZE = int(os.environ.get('MAX_LOG_UPLOAD_SIZE', str(5 * 1024 * 1
 
 
 # ---------------------------------------------------------------------------
+# Detection rule thresholds (see monitor/detection.py). Integers can be
+# overridden with environment variables of the same name prefixed DETECTION_.
+# ---------------------------------------------------------------------------
+
+def env_int(name, default):
+    return int(os.environ.get(name, default))
+
+
+DETECTION = {
+    'PORT_SCAN_MIN_PORTS': env_int('DETECTION_PORT_SCAN_MIN_PORTS', 20),
+    'PORT_SCAN_WINDOW_MINUTES': env_int('DETECTION_PORT_SCAN_WINDOW_MINUTES', 5),
+    'BRUTE_FORCE_MIN_ATTEMPTS': env_int('DETECTION_BRUTE_FORCE_MIN_ATTEMPTS', 20),
+    'BRUTE_FORCE_WINDOW_MINUTES': env_int('DETECTION_BRUTE_FORCE_WINDOW_MINUTES', 10),
+    'BRUTE_FORCE_CRITICAL_PORTS': [22, 3389],
+    'LARGE_TRANSFER_MIN_BYTES': env_int('DETECTION_LARGE_TRANSFER_MIN_BYTES', 500_000_000),
+    'LARGE_TRANSFER_WINDOW_MINUTES': env_int('DETECTION_LARGE_TRANSFER_WINDOW_MINUTES', 60),
+    'SENSITIVE_PORTS': {
+        23: 'Telnet', 445: 'SMB', 3389: 'RDP',
+        1433: 'Microsoft SQL Server', 3306: 'MySQL', 5432: 'PostgreSQL',
+    },
+    # Sources outside these networks are treated as external.
+    'INTERNAL_NETWORKS': ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
+}
+
+
+# ---------------------------------------------------------------------------
 # Third-party API credentials (used in later phases)
 # ---------------------------------------------------------------------------
 

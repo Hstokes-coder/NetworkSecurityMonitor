@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}Findings{% endblock %}
+{% block heading %}Security Findings{% endblock %}
+
+{% block content %}
+<p class="notice">
+  <span class="verdict verdict-suspected">Suspicious</span> findings are automated detections that match an attack
+  pattern but have <strong>not</strong> been verified. Only an analyst can mark a finding as a
+  <span class="verdict verdict-confirmed">Confirmed attack</span>.
+</p>
+
+<form class="card filters" method="get" role="search">
+  <label>Search <input type="search" name="q" value="{{ filters.q }}" placeholder="IP or title"></label>
+  <label>Risk
+    <select name="risk"><option value="">All</option>
+      {% for v, l in risk_choices %}<option value="{{ v }}" {% if filters.risk == v|stringformat:"s" %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+  <label>Status
+    <select name="status"><option value="">All</option><option value="active" {% if filters.status == 'active' %}selected{% endif %}>Open &amp; Investigating</option>
+      {% for v, l in status_choices %}<option value="{{ v }}" {% if filters.status == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+  <label>Verdict
+    <select name="verdict"><option value="">All</option>
+      {% for v, l in verdict_choices %}<option value="{{ v }}" {% if filters.verdict == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+  <label>Rule
+    <select name="rule"><option value="">All</option>
+      {% for v, l in rule_choices %}<option value="{{ v }}" {% if filters.rule == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
+    </select></label>
+  <div class="filter-actions"><button class="btn" type="submit">Filter</button> <a class="link" href="{% url 'monitor:findings' %}">Reset</a></div>
+</form>
+
+<div class="card">
+  <div class="card-head"><h2>{{ page.paginator.count }} finding{{ page.paginator.count|pluralize }}</h2></div>
+  {% if page.object_list %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>Risk</th><th>Finding</th><th>Verdict</th><th>Source</th><th>Destination</th><th class="num">Events</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for finding in page.object_list %}
+      <tr>
+        <td>{% include 'monitor/_risk_badge.html' %}</td>
+        <td><a class="row-link" href="{% url 'monitor:finding_detail' finding.pk %}">{{ finding.title }}</a><div class="sub">{{ finding.get_rule_display }}</div></td>
+        <td>{% include 'monitor/_verdict_badge.html' %}</td>
+        <td class="mono">{{ finding.source_ip|default:"—" }}</td>
+        <td class="mono">{{ finding.destination_ip|default:"multiple" }}</td>
+        <td class="num">{{ finding.event_count }}</td>
+        <td class="nowrap">{{ finding.first_seen|date:"Y-m-d H:i:s"|default:"—" }}</td>
+        <td class="nowrap">{{ finding.last_seen|date:"Y-m-d H:i:s"|default:"—" }}</td>
+        <td>{{ finding.get_status_display }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include 'monitor/_pagination.html' %}
+  {% else %}
+    <div class="empty"><p><strong>No findings match these filters.</strong></p></div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -17,7 +17,7 @@
       <nav class="nav">
         <a href="{% url 'monitor:dashboard' %}" class="{% if name == 'dashboard' %}active{% endif %}">Dashboard</a>
         <a href="{% url 'monitor:logs' %}" class="{% if name == 'logs' %}active{% endif %}">Network Logs</a>
-        <a href="{% url 'monitor:findings' %}" class="{% if name == 'findings' %}active{% endif %}">Findings</a>
+        <a href="{% url 'monitor:findings' %}" class="{% if name == 'findings' or name == 'finding_detail' %}active{% endif %}">Findings</a>
         <a href="{% url 'monitor:ip_reputation' %}" class="{% if name == 'ip_reputation' %}active{% endif %}">IP Reputation</a>
         <a href="{% url 'monitor:reports' %}" class="{% if name == 'reports' %}active{% endif %}">Reports</a>
       </nav>

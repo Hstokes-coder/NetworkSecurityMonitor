@@ -87,11 +87,97 @@ which also kept the superuser password out of the Claude session.
 
 ---
 
+## Phase 2: Logs, Detection and Findings (2026-12-03)
+
+Phase 2 was carried out one step at a time. Each step was approved and committed separately.
+
+### Step 1: Data models (commit `aa63bd5`)
+
+- `LogUpload` stores a SHA-256 fingerprint so duplicate imports are rejected. `NetworkEvent` has a database
+  check on port ranges and indexes for the queries the rules run. `Finding` stores risk as an integer so it
+  sorts by severity, and has a once-per-rule/source/upload constraint.
+- **Added beyond the original plan:** `FindingStatusChange`, an audit trail written atomically by
+  `Finding.set_status()`. Claude suggested it so that changes made in Phase 4 by the MCP agent
+  (`actor='mcp-agent'`) are recorded alongside human changes. The admin site makes status read-only, so it
+  cannot bypass the audit trail.
+- Tests: 8 new (15 total).
+
+### Step 2: CSV parser and synthetic data (commit `8f5fba2`)
+
+- `monitor/parsers.py` checks the file before reading rows: type, size (checked against the bytes actually
+  read, not just the size the client reports), UTF-8 encoding, binary content, required columns and
+  duplicate fingerprint. It then validates each row and skips bad rows with a line-numbered error. The
+  import is a single transaction using `bulk_create`.
+- **Edge cases Claude caught during self-review before testing:** `str.isdigit()` accepts characters like
+  `'²'` that `int()` rejects (now restricted to ASCII digits); a `bytes_sent` value over PostgreSQL's bigint
+  limit would have aborted the whole import (now rejected per row); and two concurrent uploads of the same
+  file could hit the unique constraint (now caught and reported as a duplicate).
+- `sample_data/generate_lab_logs.py` uses a fixed seed and writes 384 rows of synthetic traffic with four
+  planted scenarios, plus a 7-row file with 5 deliberate errors. A script verified that every IP address is
+  in 10.10.0.0/24 or an RFC 5737 documentation range.
+- Tests: 11 new (26 total).
+
+### Step 3: Detection rules (developer-approved thresholds)
+
+**Request:** port scan, potential brute force, sensitive port and large transfer detection; configurable
+thresholds and time windows; automatic findings; no duplicates; links to events; first and last seen;
+tests including false positives; a clear distinction between suspicious activity and confirmed attacks;
+connection to the dashboard and findings pages.
+
+**Design decisions**
+
+| Decision | Rationale |
+|---|---|
+| A **`verdict` field** (Suspicious activity / Confirmed attack), separate from `status` | Status tracks the workflow; verdict tracks the conclusion. Automated rules can only create *Suspicious* findings. Confirming requires `set_verdict()`, which is audited. A false positive withdraws confirmation, and a false positive cannot be confirmed. |
+| Hedged titles ("Possible", "Potential", "Unusually") and a review note in every description | The wording never claims more than the log shows. For example, the brute-force description says firewall logs cannot show whether any attempt succeeded. |
+| A **sliding-window** helper shared by three rules | Each window update is incremental (a running port counter, attempt count or byte sum), so each group is processed in a single pass. Only events inside a qualifying window are linked as evidence. |
+| Brute force grouped by **(source, target, port)** | A port scan touches each port once, so it does not also produce a brute-force finding. A test covers this. |
+| Detection runs **inside the import transaction** | An import never ends up with events but missing findings. |
+| Re-runs skip existing findings rather than updating them | Analyst status changes are never overwritten. |
+| `import_logs` and `run_detection` management commands | Data can be loaded before the web upload form exists (Step 4). |
+
+**Dry run before building the UI.** The rules were run on the sample file inside a rolled-back transaction.
+They produced exactly the 5 planted findings: port scan (High), SSH brute force (Critical), external RDP
+(High), internal Telnet (Medium) and a 760 MB transfer (High). Nothing fired on the 300 rows of
+background traffic.
+
+**UI connected:** the dashboard shows live counts (events, open findings, open Critical/High, confirmed
+attacks), a risk breakdown with links into filtered lists, recent findings and recent uploads. The findings
+list has search and filters for risk, status, verdict and rule, plus pagination; invalid filter values are
+ignored. The detail page shows a suspicious/confirmed banner, metadata, the triggering events and the audit
+trail. The logs page lists uploads with expandable row errors.
+
+**Testing:** 36 new tests (**62 total, all passing on PostgreSQL**).
+- Each rule has a firing case and false-positive cases:
+  - port scan: 19 ports (just under the threshold), a slow scan outside the window, many connections to one
+    port, ports spread across hosts, and only burst events being linked;
+  - brute force: allowed SSH sessions, denials spread over hours, and a port scan not causing a brute-force finding;
+  - sensitive ports: a blocked RDP attempt and ordinary ports;
+  - large transfer: 450 MB, the same volume spread over a day, volume split across destinations, and a denied transfer.
+- Configurable threshold and window overrides, idempotent re-runs that preserve analyst changes, an exact
+  match on the sample file, verdict rules, and page tests.
+- A test run showed one Django warning: the logs page paginated an unordered queryset, because a `Count`
+  annotation drops the model's default ordering. Claude fixed it with an explicit `order_by`.
+
+**End-to-end check on the development database:** both sample files were imported with `import_logs`.
+Re-importing was rejected as a duplicate, and `run_detection` created 0 new findings. All pages returned
+200, a missing finding returned 404, and the dashboard showed 386 events, 5 open findings, 4 Critical/High
+and 0 confirmed. CSV-derived text was rendered HTML-escaped.
+
+**Known limitations** (also in the README): detection is per upload, uses fixed thresholds with no baseline,
+detects vertical scans only, cannot see authentication outcomes, has no allowlist for sensitive ports, and
+classifies internal vs. external only by RFC 1918 ranges.
+
+**Open item flagged by Claude:** pages are still publicly accessible. Authentication must be added in Step 4,
+before any deployment, because findings reveal internal network details.
+
+---
+
 ## Roadmap
 
 | Phase | Scope |
 |---|---|
-| 2 | Models (`LogUpload`, `NetworkEvent`, `Finding`), CSV upload and parsing, detection rules, findings UI |
+| 2 | ✅ Steps 1–3: models, CSV parsing, detection rules, findings UI. Step 4: web upload, status and verdict actions, authentication |
 | 3 | AbuseIPDB client with caching and rate-limit handling, IP reputation page |
 | 4 | MCP server: `get_alerts`, `list_findings`, `check_ip`, `update_finding_status` |
 | 5 | Agent Skill for security findings reports |

@@ -105,3 +105,42 @@ a { color: inherit; text-decoration: none; }
   .sidebar-foot { display: none; }
   .grid-2 { grid-template-columns: 1fr; }
 }
+
+/* ---- Phase 2: findings, verdicts, logs ---- */
+.verdict { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.verdict-suspected { border: 1px dashed var(--warn); color: var(--warn); }
+.verdict-confirmed { background: var(--critical); color: #fff; }
+.banner { padding: 12px 16px; border-radius: var(--radius); border: 1px solid; }
+.banner-suspected { border-color: rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .08); }
+.banner-confirmed { border-color: rgba(239, 68, 68, .6); background: rgba(239, 68, 68, .12); }
+.notice { margin: 0; color: var(--muted); font-size: 14px; }
+.notice code, .empty code { background: var(--panel-2); padding: 1px 6px; border-radius: 4px; color: var(--text); }
+
+.filters { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; }
+.filters label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+.filters input, .filters select { background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 6px; padding: 7px 10px; font: inherit; font-size: 14px; min-width: 140px; }
+.filters .btn { margin-top: 0; border: 0; cursor: pointer; font: inherit; font-weight: 600; }
+.filter-actions { display: flex; gap: 12px; align-items: center; }
+
+.table-wrap { overflow-x: auto; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+.sub { font-size: 12px; color: var(--muted); }
+.row-link { color: var(--text); font-weight: 500; }
+.row-link:hover { color: var(--accent); text-decoration: underline; }
+.table tbody tr:hover { background: rgba(255, 255, 255, .02); }
+
+.pill { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 12px; background: var(--panel-2); color: var(--muted); }
+.pill-processed, .pill-action-allow { color: var(--ok); }
+.pill-partial { color: var(--warn); }
+.pill-failed, .pill-action-deny, .pill-action-drop { color: var(--danger); }
+
+.meta { display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; margin: 0; font-size: 14px; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.description p { margin: 0 0 10px; color: var(--text); }
+.card h3 { font-size: 14px; margin: 16px 0 6px; }
+.pagination { display: flex; gap: 16px; justify-content: center; align-items: center; margin-top: 14px; font-size: 14px; }
+.errors summary { cursor: pointer; color: var(--warn); font-size: 12px; }
+.errors ul { margin: 6px 0; padding-left: 18px; font-size: 12px; color: var(--muted); }
