@@ -224,12 +224,77 @@ no self-service password reset, because email is not configured; administrators 
 
 ---
 
+## Phase 3: AbuseIPDB IP Reputation (2026-12-03)
+
+### Step 1: Client and cache (commit `b52ee46`)
+
+`monitor/abuseipdb.py` and the `IPReputation` cache model.
+
+- Before writing the client, Claude checked Python's `ipaddress.is_global` against our address ranges.
+  It correctly excludes RFC 1918, RFC 5737 and IPv6 documentation addresses, but treats multicast
+  (`224.0.0.1`) as global, so multicast is excluded explicitly.
+- Rate limiting: a `429` response, or `X-RateLimit-Remaining: 0` on a successful response, pauses all
+  lookups until `Retry-After` or `X-RateLimit-Reset`, capped at 24 hours. No requests are sent while paused.
+- Errors become user-safe messages. The API key is never logged or included in any exception (both
+  tested). A failed refresh falls back to the cached result, marked stale.
+- **Bug caught by the tests:** the pause code used `django.utils.timezone.utc`, which was removed in
+  Django 5. It would have crashed on the first real 429. Replaced with `datetime.timezone.utc`.
+- 22 tests with mocked `requests.get` (122 total).
+
+### Developer decision: manual-only lookups
+
+Claude asked whether external source IPs should be checked automatically on upload or manually. The
+developer chose **manual only**, to conserve quota and keep a human decision before an address is sent
+to a third party. A test confirms that uploading logs makes no API calls.
+
+### Steps 2–3: IP Reputation page and findings integration
+
+| Feature | Details |
+|---|---|
+| New permission `check_ipreputation` | Lookups spend quota, so running one is separate from viewing. Analysts and Lead Analysts can run lookups; Viewers see cached results only. |
+| IP Reputation page | Lookup form with an "ignore cached result" option; a result card with a score gauge, report counts, country, ISP, usage type, Tor and allowlist flags, and who checked it and when; a searchable, paginated list of cached lookups; banners for "not configured" and "rate-limited"; a link to findings involving the address. |
+| Finding detail | A reputation panel for the source and destination IPs, with a Check or Refresh button that returns to the finding. Private and documentation addresses are labelled "not sent". Viewing a finding never triggers a lookup. |
+| Findings list | A "Source reputation" column (score badge, "not checked", or "n/a" for private addresses), using one subquery rather than a query per row. |
+| Safe redirects | The lookup endpoint accepts `next` only for same-site URLs. |
+
+### Verifying the developer's API key
+
+The developer added the key to `.env` themselves. Claude never saw it.
+
+1. **Checked without displaying it:** the key is present, 80 hexadecimal characters (AbuseIPDB's format),
+   with no stray quotes or spaces. `.env` is still mode 600 and git-ignored.
+2. **One controlled live lookup** of `8.8.8.8` (Google Public DNS, a well-known public address chosen so
+   no information about the developer's network was sent). It succeeded: score 0%, 243 reports from 59
+   users, US, Google LLC, Content Delivery Network, allowlisted. The result was cached and no rate-limit
+   pause was triggered.
+
+**Bug found by the live check, not by the mocked tests:** a score of 0 had been labelled "No reports",
+but 8.8.8.8 has 243 reports and scores 0 because AbuseIPDB suppresses scores for allowlisted addresses.
+The level is now labelled "None", the card heading reads "Abuse confidence: None", and the card shows the
+allowlist flag and report count. A regression test covers this case. Lesson: realistic test fixtures
+should include edge cases from real API data, such as allowlisted addresses with many reports.
+
+### Testing
+
+**142 tests, all passing on PostgreSQL** (20 new in `test_ip_reputation_views.py`). They cover:
+anonymous and no-role access; a Viewer seeing cached data but getting 403 when trying a lookup; GET
+returning 405; a successful lookup storing who checked it; caching until a refresh is requested; private
+and invalid addresses never being sent; HTML-escaped input; the "not configured" and rate-limit banners;
+the API key never being rendered; list search; the score-0 label; safe and unsafe `next` redirects; the
+finding panel for Analysts and Viewers; documentation addresses not being offered for lookup; the panel
+hidden without permission; the findings-list reputation column; and uploads making no API calls.
+
+**Known limitation:** the rate-limit pause is stored in each process's memory by default. With several
+worker processes in production, a shared cache must be configured (Phase 6).
+
+---
+
 ## Roadmap
 
 | Phase | Scope |
 |---|---|
 | 2 | ✅ Models, CSV parsing, detection rules, findings UI, authentication and roles, web upload, status and verdict actions |
-| 3 | AbuseIPDB client with caching and rate-limit handling, IP reputation page |
+| 3 | ✅ AbuseIPDB client with caching and rate-limit handling, IP reputation page, findings integration |
 | 4 | MCP server: `get_alerts`, `list_findings`, `check_ip`, `update_finding_status` |
 | 5 | Agent Skill for security findings reports |
-| 6 | Production deployment (managed PostgreSQL, static files, secrets on the host, login rate limiting) |
+| 6 | Production deployment (managed PostgreSQL, static files, secrets on the host, login rate limiting, shared cache for the AbuseIPDB pause) |

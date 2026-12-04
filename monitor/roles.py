@@ -1,7 +1,8 @@
 """Role-based access control: groups and the permissions each role grants.
 
-Viewer        read-only: dashboard, log uploads, findings, and their evidence
+Viewer        read-only: dashboard, log uploads, findings, evidence, cached IP reputation
 Analyst       Viewer + upload logs + change finding status (incl. false positive)
+              + run AbuseIPDB lookups (uses the daily API quota)
 Lead Analyst  Analyst + confirm findings as attacks (custom permission)
 
 Groups are created or updated after every `migrate` (see MonitorConfig.ready),
@@ -13,8 +14,9 @@ VIEWER = 'Viewer'
 ANALYST = 'Analyst'
 LEAD_ANALYST = 'Lead Analyst'
 
-VIEW_PERMS = ['view_logupload', 'view_networkevent', 'view_finding', 'view_findingstatuschange']
-ANALYST_PERMS = VIEW_PERMS + ['add_logupload', 'change_finding']
+VIEW_PERMS = ['view_logupload', 'view_networkevent', 'view_finding', 'view_findingstatuschange',
+              'view_ipreputation']
+ANALYST_PERMS = VIEW_PERMS + ['add_logupload', 'change_finding', 'check_ipreputation']
 LEAD_PERMS = ANALYST_PERMS + ['confirm_attack']
 
 ROLE_PERMISSIONS = {

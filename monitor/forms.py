@@ -44,3 +44,17 @@ class FindingStatusForm(forms.Form):
 class FindingVerdictForm(forms.Form):
     verdict = forms.ChoiceField(choices=Finding.Verdict.choices)
     note = forms.CharField(max_length=1000, widget=forms.Textarea(attrs={'rows': 3}), help_text=NOTE_HELP)
+
+
+class IPLookupForm(forms.Form):
+    ip = forms.CharField(label='IP address', max_length=45,
+                         widget=forms.TextInput(attrs={'placeholder': 'Public IPv4 or IPv6 address',
+                                                       'autocomplete': 'off', 'spellcheck': 'false'}))
+    refresh = forms.BooleanField(required=False, label='Ignore cached result')
+
+    def clean_ip(self):
+        from .abuseipdb import InvalidIP, normalize_ip
+        try:
+            return normalize_ip(self.cleaned_data['ip'])
+        except InvalidIP as exc:
+            raise forms.ValidationError(str(exc))

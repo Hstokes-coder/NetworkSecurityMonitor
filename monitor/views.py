@@ -11,12 +11,15 @@ from django.contrib import messages
 from django.contrib.auth.decorators import permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, OuterRef, Q, Subquery
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
-from .forms import FindingStatusForm, FindingVerdictForm, LogUploadForm
-from .models import Finding, LogUpload, NetworkEvent
+from . import abuseipdb
+from .forms import FindingStatusForm, FindingVerdictForm, IPLookupForm, LogUploadForm
+from .models import Finding, IPReputation, LogUpload, NetworkEvent
 from .parsers import LogImportError, import_log_csv
 
 OPEN_Q = ~Q(status__in=Finding.CLOSED_STATUSES)
@@ -82,7 +85,8 @@ def findings(request):
         'date_from': _parse_date(get.get('date_from')),
         'date_to': _parse_date(get.get('date_to')),
     }
-    qs = Finding.objects.all()
+    qs = Finding.objects.annotate(source_score=Subquery(
+        IPReputation.objects.filter(ip_address=OuterRef('source_ip')).values('abuse_confidence_score')[:1]))
     if filters['risk']:
         qs = qs.filter(risk_level=int(filters['risk']))
     if filters['status'] == 'active':
@@ -122,10 +126,21 @@ def _detail_context(request, finding, status_form=None, verdict_form=None):
         'events_truncated': finding.event_count > EVENTS_SHOWN_ON_DETAIL,
         'events_shown': EVENTS_SHOWN_ON_DETAIL,
         'history': finding.status_history.select_related('changed_by'),
+        'reputations': _reputation_panels(request, finding),
         'status_form': status_form or FindingStatusForm(finding=finding),
         'verdict_form': verdict_form or FindingVerdictForm(
             initial={'verdict': Finding.Verdict.SUSPECTED if finding.is_confirmed else Finding.Verdict.CONFIRMED}),
     }
+
+
+def _reputation_panels(request, finding):
+    """Cached AbuseIPDB data for the finding's source and destination IPs."""
+    if not request.user.has_perm('monitor.view_ipreputation'):
+        return []
+    ips = [(label, ip) for label, ip in (('Source', finding.source_ip), ('Destination', finding.destination_ip)) if ip]
+    cached = {str(r.ip_address): r for r in IPReputation.objects.filter(ip_address__in=[ip for _, ip in ips])}
+    return [{'label': label, 'ip': ip, 'checkable': abuseipdb.is_checkable(ip), 'reputation': cached.get(ip)}
+            for label, ip in ips]
 
 
 @require_perm('monitor.view_finding')
@@ -217,12 +232,76 @@ def upload_logs(request):
 # Later phases
 # ---------------------------------------------------------------------------
 
+@require_perm('monitor.view_ipreputation')
 def ip_reputation(request):
-    return render(request, 'monitor/placeholder.html', {
-        'title': 'IP Reputation',
-        'description': 'Check IP addresses against AbuseIPDB and cache reputation results.',
-        'phase': 'Phase 3',
+    """Show a cached result for ?ip=, the lookup form, and all cached lookups."""
+    selected = None
+    ip_param = request.GET.get('ip', '').strip()
+    if ip_param:
+        try:
+            ip = abuseipdb.normalize_ip(ip_param)
+        except abuseipdb.InvalidIP as exc:
+            messages.error(request, str(exc))
+        else:
+            selected = {
+                'ip': ip,
+                'checkable': abuseipdb.is_checkable(ip),
+                'reputation': IPReputation.objects.filter(ip_address=ip).first(),
+                'finding_count': (Finding.objects.filter(Q(source_ip=ip) | Q(destination_ip=ip)).count()
+                                  if request.user.has_perm('monitor.view_finding') else None),
+            }
+    q = request.GET.get('q', '').strip()[:45]
+    cached = IPReputation.objects.select_related('checked_by')
+    if q:
+        cached = cached.filter(Q(ip_address__startswith=q) | Q(isp__icontains=q) | Q(country_code__iexact=q))
+    query = request.GET.copy()
+    query.pop('page', None)
+    return render(request, 'monitor/ip_reputation.html', {
+        'form': IPLookupForm(initial={'ip': selected['ip'] if selected else ''}),
+        'selected': selected,
+        'page': Paginator(cached, 20).get_page(request.GET.get('page')),
+        'querystring': query.urlencode(), 'q': q,
+        'api_configured': bool(settings.ABUSEIPDB_API_KEY),
+        'paused_until': abuseipdb.paused_until(),
+        'cache_hours': settings.ABUSEIPDB_CACHE_HOURS,
     })
+
+
+@require_POST
+@require_perm('monitor.check_ipreputation')
+def ip_lookup(request):
+    """Run a (quota-consuming) AbuseIPDB lookup, then redirect back."""
+    form = IPLookupForm(request.POST)
+    next_url = request.POST.get('next', '')
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
+                                           require_https=request.is_secure()):
+        next_url = ''
+
+    if not form.is_valid():
+        messages.error(request, ' '.join(form.errors.get('ip', ['Enter a valid IP address.'])))
+        return redirect(next_url or 'monitor:ip_reputation')
+
+    ip = form.cleaned_data['ip']
+    destination = next_url or f"{reverse('monitor:ip_reputation')}?ip={ip}"
+    try:
+        result = abuseipdb.check_ip(ip, user=request.user, force_refresh=form.cleaned_data['refresh'])
+    except abuseipdb.NonPublicIP as exc:
+        messages.info(request, str(exc))
+    except abuseipdb.RateLimited as exc:
+        messages.warning(request, str(exc))
+    except abuseipdb.AbuseIPDBError as exc:
+        messages.error(request, str(exc))
+    else:
+        rep = result.reputation
+        summary = f'{ip}: {rep.abuse_confidence_score}% abuse confidence ({rep.level.label}), {rep.total_reports} reports.'
+        if result.stale:
+            messages.warning(request, f'{summary} {result.warning}')
+        elif result.from_cache:
+            messages.info(request, f'{summary} Cached result from {rep.checked_at:%Y-%m-%d %H:%M} UTC; '
+                                   f'tick "Ignore cached result" to refresh.')
+        else:
+            messages.success(request, f'Checked {summary}')
+    return redirect(destination)
 
 
 def reports(request):

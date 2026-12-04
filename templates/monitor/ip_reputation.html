@@ -1,0 +1,70 @@
+{% extends 'base.html' %}
+{% block title %}IP Reputation{% endblock %}
+{% block heading %}IP Reputation{% endblock %}
+
+{% block content %}
+{% if not api_configured %}
+  <div class="banner banner-suspected"><strong>AbuseIPDB is not configured.</strong> Cached results are shown, but new lookups need <code>ABUSEIPDB_API_KEY</code> in the server environment.</div>
+{% elif paused_until %}
+  <div class="banner banner-suspected"><strong>Rate limit reached.</strong> New lookups resume at {{ paused_until|date:"H:i" }} UTC. Cached results are still available.</div>
+{% endif %}
+
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Look up an address</h2></div>
+    {% if perms.monitor.check_ipreputation %}
+    <form method="post" action="{% url 'monitor:ip_lookup' %}" class="stack">
+      {% csrf_token %}
+      <label>{{ form.ip.label }}{{ form.ip }}</label>
+      <label class="checkbox">{{ form.refresh }} <span>{{ form.refresh.label }} (uses API quota)</span></label>
+      <button class="btn" type="submit">Check reputation</button>
+    </form>
+    <p class="help">Results are cached for {{ cache_hours }} hours to conserve the daily AbuseIPDB quota. Private, reserved and documentation addresses are never sent.</p>
+    {% else %}
+    <form method="get" class="stack">
+      <label>IP address<input type="text" name="ip" value="{{ selected.ip|default:'' }}" placeholder="Search cached results"></label>
+      <button class="btn" type="submit">Show cached result</button>
+    </form>
+    <p class="help">Your role can view cached results. Analysts can run new lookups.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    {% if selected %}
+      {% include 'monitor/_reputation_card.html' with ip=selected.ip checkable=selected.checkable reputation=selected.reputation %}
+      {% if selected.finding_count %}<p><a class="link" href="{% url 'monitor:findings' %}?q={{ selected.ip|urlencode }}">{{ selected.finding_count }} finding{{ selected.finding_count|pluralize }} involve this address →</a></p>{% endif %}
+    {% else %}
+      <div class="empty"><p><strong>No address selected.</strong></p><p>Look up an address, or choose one from the list below.</p></div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-head"><h2>Cached lookups ({{ page.paginator.count }})</h2>
+    <form method="get" class="inline-search"><input type="search" name="q" value="{{ q }}" placeholder="IP, ISP or country" aria-label="Search cached lookups"></form>
+  </div>
+  {% if page.object_list %}
+  <div class="table-wrap">
+  <table class="table">
+    <thead><tr><th>IP address</th><th>Score</th><th class="num">Reports</th><th>Country</th><th>ISP</th><th>Usage type</th><th>Checked (UTC)</th></tr></thead>
+    <tbody>
+    {% for r in page.object_list %}
+      <tr>
+        <td class="mono"><a class="row-link" href="?ip={{ r.ip_address|urlencode }}">{{ r.ip_address }}</a></td>
+        <td>{% include 'monitor/_reputation_badge.html' with score=r.abuse_confidence_score %}</td>
+        <td class="num">{{ r.total_reports }}</td>
+        <td>{{ r.country_code|default:"—" }}</td>
+        <td>{{ r.isp|default:"—"|truncatechars:40 }}</td>
+        <td>{{ r.usage_type|default:"—"|truncatechars:32 }}</td>
+        <td class="nowrap">{{ r.checked_at|date:"Y-m-d H:i" }}{% if not r.is_fresh %} <span class="pill pill-partial">stale</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% include 'monitor/_pagination.html' %}
+  {% else %}
+    <p class="muted">No cached lookups{% if q %} match "{{ q }}"{% endif %}.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,38 @@
+{# Expects: ip, checkable, reputation (or None), next_url (optional) #}
+<div class="rep-card">
+  <div class="rep-card-head">
+    <span class="mono rep-ip">{{ ip }}</span>
+    {% if reputation %}<span class="rep-level rep-{{ reputation.level }}">Abuse confidence: {{ reputation.level.label }}</span>{% endif %}
+  </div>
+  {% if not checkable %}
+    <p class="muted">Private, reserved or documentation address. It is not sent to AbuseIPDB.</p>
+  {% elif reputation %}
+    <div class="gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ reputation.abuse_confidence_score }}" aria-label="Abuse confidence score">
+      <div class="gauge-fill rep-bg-{{ reputation.level }}" style="width: {{ reputation.abuse_confidence_score }}%"></div>
+    </div>
+    <p class="gauge-label"><strong>{{ reputation.abuse_confidence_score }}%</strong> abuse confidence
+      · {{ reputation.total_reports }} report{{ reputation.total_reports|pluralize }} from {{ reputation.num_distinct_users }} source{{ reputation.num_distinct_users|pluralize }}</p>
+    <dl class="meta compact">
+      <dt>Last reported</dt><dd>{{ reputation.last_reported_at|date:"Y-m-d H:i"|default:"Never" }}</dd>
+      <dt>Country</dt><dd>{{ reputation.country_code|default:"—" }}</dd>
+      <dt>ISP</dt><dd>{{ reputation.isp|default:"—" }}</dd>
+      <dt>Usage type</dt><dd>{{ reputation.usage_type|default:"—" }}</dd>
+      <dt>Domain</dt><dd>{{ reputation.domain|default:"—" }}</dd>
+      <dt>Tor exit node</dt><dd>{{ reputation.is_tor|yesno:"Yes,No" }}</dd>
+      <dt>AbuseIPDB allowlist</dt><dd>{{ reputation.is_whitelisted|yesno:"Yes (score suppressed),No,Unknown" }}</dd>
+      <dt>Checked (UTC)</dt><dd>{{ reputation.checked_at|date:"Y-m-d H:i" }}{% if reputation.checked_by %} by {{ reputation.checked_by }}{% endif %}{% if not reputation.is_fresh %} <span class="pill pill-partial">stale</span>{% endif %}</dd>
+    </dl>
+    <p class="help">Scores reflect community reports to AbuseIPDB. They are context for an analyst, not proof of malicious activity.</p>
+  {% else %}
+    <p class="muted">Not checked yet.</p>
+  {% endif %}
+  {% if checkable and perms.monitor.check_ipreputation %}
+  <form method="post" action="{% url 'monitor:ip_lookup' %}" class="inline-actions">
+    {% csrf_token %}
+    <input type="hidden" name="ip" value="{{ ip }}">
+    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    {% if reputation %}<input type="hidden" name="refresh" value="on">{% endif %}
+    <button type="submit" class="btn-ghost">{% if reputation %}Refresh reputation{% else %}Check reputation{% endif %}</button>
+  </form>
+  {% endif %}
+</div>

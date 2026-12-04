@@ -1,0 +1,1 @@
+{% load monitor_extras %}{% with level=score|rep_level %}<span class="rep rep-{{ level }}" title="AbuseIPDB abuse confidence: {{ level.label }}">{{ score }}%</span>{% endwith %}

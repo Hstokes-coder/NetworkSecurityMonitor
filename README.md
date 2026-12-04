@@ -21,7 +21,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | Role-based access: Viewer, Analyst, Lead Analyst | ✅ Phase 2 Step 4 |
 | Web CSV upload with validation and a size limit enforced while streaming | ✅ Phase 2 Step 4 |
 | Status and verdict updates in the UI with a required explanation (audit trail) | ✅ Phase 2 Step 4 |
-| AbuseIPDB IP reputation checks | ⏳ Phase 3 |
+| AbuseIPDB IP reputation: cached manual lookups, rate-limit handling, reputation on findings | ✅ Phase 3 |
 | MCP server (retrieve alerts, review findings, check IPs, update finding status) | ⏳ Phase 4 |
 | Agent Skill for security findings reports | ⏳ Phase 5 |
 | Public deployment | ⏳ Phase 6 |
@@ -45,6 +45,7 @@ network_security_monitor/
 │   ├── roles.py          # Role groups and their permissions
 │   ├── forms.py          # Upload, status, and verdict forms
 │   ├── uploads.py        # Upload handler enforcing the size limit while streaming
+│   ├── abuseipdb.py      # AbuseIPDB client: caching, rate limits, error handling
 │   ├── tests/            # Test suite, one module per area
 │   └── management/commands/  # import_logs, run_detection
 ├── templates/            # base.html layout, registration/login.html, 403.html, monitor/ pages
@@ -114,8 +115,9 @@ network_security_monitor/
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated `https://` origins for deployment | empty |
 | `DB_ENGINE` | `postgresql`, or `sqlite` for offline testing only | `postgresql` |
 | `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`, `DB_SSLMODE` | PostgreSQL connection | see `.env.example` |
-| `ABUSEIPDB_API_KEY` | AbuseIPDB API key (Phase 3) | empty |
-| `ABUSEIPDB_MAX_AGE_DAYS` | Report lookback window | `90` |
+| `ABUSEIPDB_API_KEY` | AbuseIPDB API key. Without it, cached results still display but new lookups are disabled. | empty |
+| `ABUSEIPDB_MAX_AGE_DAYS` | Report lookback window sent to the API (clamped to 1–365) | `90` |
+| `ABUSEIPDB_CACHE_HOURS` | How long a cached lookup is treated as fresh | `24` |
 
 ## Roles and Permissions
 
@@ -123,11 +125,11 @@ Every page requires login, enforced by Django's `LoginRequiredMiddleware`, so ne
 by default. Each page also checks a model permission. Groups are created automatically after
 `migrate` from `monitor/roles.py`.
 
-| Role | Dashboard, logs, findings, evidence | Upload logs | Change status (incl. False Positive) | Confirm attack |
-|---|:-:|:-:|:-:|:-:|
-| **Viewer** | ✅ | — | — | — |
-| **Analyst** | ✅ | ✅ | ✅ | — |
-| **Lead Analyst** | ✅ | ✅ | ✅ | ✅ |
+| Role | Dashboard, logs, findings, evidence, cached IP reputation | Upload logs | Change status (incl. False Positive) | Run AbuseIPDB lookups | Confirm attack |
+|---|:-:|:-:|:-:|:-:|:-:|
+| **Viewer** | ✅ | — | — | — | — |
+| **Analyst** | ✅ | ✅ | ✅ | ✅ | — |
+| **Lead Analyst** | ✅ | ✅ | ✅ | ✅ | ✅ |
 
 - A signed-in user with no role gets a 403 page asking them to request access. No role can delete records.
 - Raw network events on a finding are shown only with the `view_networkevent` permission.
@@ -202,6 +204,35 @@ False Positive) tracks the workflow; the verdict tracks what the activity actual
   admin jump host) is flagged Medium and has to be closed as expected activity.
 - **Internal vs. external** is decided only by RFC 1918 ranges (configurable with `INTERNAL_NETWORKS`).
 
+## IP Reputation (AbuseIPDB)
+
+The **IP Reputation** page and each finding's page show AbuseIPDB data for public IP addresses.
+
+- **Lookups are manual only.** An Analyst or Lead Analyst clicks **Check reputation**. Uploading logs and
+  viewing findings never call the API, which conserves the free-tier quota of 1,000 checks per day and
+  avoids sending addresses to a third party without a decision.
+- **Only public unicast addresses are sent.** Private (RFC 1918), loopback, link-local, documentation
+  (RFC 5737 / 3849), reserved and multicast addresses are refused before any request. They are labelled
+  "not sent to AbuseIPDB". All of the synthetic sample data falls in these ranges.
+- **Caching.** Results are stored in the `IPReputation` table and reused for `ABUSEIPDB_CACHE_HOURS`.
+  "Ignore cached result" or "Refresh reputation" forces a new lookup. Viewers can see cached results.
+- **Rate limits.** On HTTP 429, or when a response reports `X-RateLimit-Remaining: 0`, all lookups pause
+  until `Retry-After` or `X-RateLimit-Reset` (capped at 24 hours). A banner shows when lookups resume,
+  and cached results remain available.
+- **Failures.** Timeouts (5 s connect, 10 s read), a rejected key, invalid addresses, 5xx errors and
+  malformed responses produce user-safe messages. If an older cached result exists, it is shown and
+  labelled stale.
+- **Interpretation.** The 0–100 *abuse confidence* score is grouped as None (0), Low (1–24), Medium (25–74)
+  or High (75–100). The page states that scores are community-report context, not proof of malicious
+  activity. A score of 0 does not mean "no reports": AbuseIPDB suppresses the score for allowlisted
+  addresses (8.8.8.8 scores 0 with more than 240 reports), so the report count and allowlist flag are
+  shown alongside the score.
+- **Credential handling.** The API key is read from the environment, sent only in the `Key` request
+  header, and never logged, displayed or stored.
+- **Deployment note.** The rate-limit pause is kept in Django's cache, which by default lives in each
+  server process's memory. With several worker processes, configure a shared cache (database or Redis)
+  so the pause applies to all of them (Phase 6).
+
 ## Security Notes
 
 - **Secrets never live in code.** `.env` is git-ignored; only `.env.example` with placeholders is committed.
@@ -220,7 +251,7 @@ False Positive) tracks the workflow; the verdict tracks what the activity actual
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **100/100 passing** (Phase 2 Step 4).
+`test_network_security_monitor` database. Current status: **142/142 passing** (Phase 3).
 
 | Module | Covers |
 |---|---|
@@ -230,6 +261,11 @@ The test suite runs against PostgreSQL. Django creates and drops a temporary
 | `test_detection.py` | Every detection rule, including false-positive scenarios |
 | `test_views.py` | Dashboard data, findings filters (including dates), detail page evidence |
 | `test_auth.py` | Login and logout, anonymous redirects, CSRF, roles and 403s, web upload validation, status and verdict changes |
+| `test_abuseipdb.py` | Client: address filtering, caching, rate-limit pauses, error handling, stale fallback, key never logged |
+| `test_ip_reputation_views.py` | Reputation page, lookup permissions, safe redirects, finding and list integration, no lookups on upload |
+
+AbuseIPDB tests use mocked responses and a reserved `.invalid` API URL, so the suite never contacts the
+real service or uses quota.
 
 ```bash
 python manage.py test

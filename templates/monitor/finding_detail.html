@@ -34,6 +34,20 @@
   </div>
 </section>
 
+{% if reputations %}
+<section class="card">
+  <div class="card-head"><h2>IP reputation (AbuseIPDB)</h2><a class="link" href="{% url 'monitor:ip_reputation' %}">All lookups →</a></div>
+  <div class="rep-grid">
+    {% for r in reputations %}
+    <div>
+      <h3 class="rep-role">{{ r.label }}</h3>
+      {% include 'monitor/_reputation_card.html' with ip=r.ip checkable=r.checkable reputation=r.reputation next_url=request.get_full_path %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
 {% if perms.monitor.change_finding or perms.monitor.confirm_attack %}
 <section class="grid-2 actions">
   {% if perms.monitor.change_finding %}

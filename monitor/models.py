@@ -211,7 +211,8 @@ class IPReputation(models.Model):
     """
 
     class Level(models.TextChoices):
-        NONE = 'none', 'No reports'
+        # Score 0 does not mean "no reports": allowlisted addresses score 0 regardless.
+        NONE = 'none', 'None'
         LOW = 'low', 'Low'
         MEDIUM = 'medium', 'Medium'
         HIGH = 'high', 'High'
@@ -236,6 +237,8 @@ class IPReputation(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(abuse_confidence_score__lte=100), name='abuse_score_0_100'),
         ]
+        # Lookups spend the daily API quota, so running one is a separate permission.
+        permissions = [('check_ipreputation', 'Can run AbuseIPDB lookups')]
 
     def __str__(self):
         return f'{self.ip_address}: {self.abuse_confidence_score}%'

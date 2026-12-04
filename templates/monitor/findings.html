@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load monitor_extras %}
 {% block title %}Findings{% endblock %}
 {% block heading %}Security Findings{% endblock %}
 
@@ -37,7 +38,7 @@
   {% if page.object_list %}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>Risk</th><th>Finding</th><th>Verdict</th><th>Source</th><th>Destination</th><th class="num">Events</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th>Status</th></tr></thead>
+    <thead><tr><th>Risk</th><th>Finding</th><th>Verdict</th><th>Source</th><th>Source reputation</th><th>Destination</th><th class="num">Events</th><th>First seen (UTC)</th><th>Last seen (UTC)</th><th>Status</th></tr></thead>
     <tbody>
     {% for finding in page.object_list %}
       <tr>
@@ -45,6 +46,7 @@
         <td><a class="row-link" href="{% url 'monitor:finding_detail' finding.pk %}">{{ finding.title }}</a><div class="sub">{{ finding.get_rule_display }}</div></td>
         <td>{% include 'monitor/_verdict_badge.html' %}</td>
         <td class="mono">{{ finding.source_ip|default:"—" }}</td>
+        <td>{% if finding.source_score is not None %}{% include 'monitor/_reputation_badge.html' with score=finding.source_score %}{% elif finding.source_ip|checkable_ip %}<span class="muted">not checked</span>{% else %}<span class="muted" title="Private or documentation address">n/a</span>{% endif %}</td>
         <td class="mono">{{ finding.destination_ip|default:"multiple" }}</td>
         <td class="num">{{ finding.event_count }}</td>
         <td class="nowrap">{{ finding.first_seen|date:"Y-m-d H:i:s"|default:"—" }}</td>

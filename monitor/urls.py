@@ -13,5 +13,6 @@ urlpatterns = [
     path('findings/<int:pk>/status/', views.finding_update_status, name='finding_update_status'),
     path('findings/<int:pk>/verdict/', views.finding_update_verdict, name='finding_update_verdict'),
     path('ip-reputation/', views.ip_reputation, name='ip_reputation'),
+    path('ip-reputation/lookup/', views.ip_lookup, name='ip_lookup'),
     path('reports/', views.reports, name='reports'),
 ]
