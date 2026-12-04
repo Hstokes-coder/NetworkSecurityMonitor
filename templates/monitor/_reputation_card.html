@@ -1,4 +1,4 @@
-{# Expects: ip, checkable, reputation (or None), next_url (optional) #}
+{# Expects: ip, checkable, reputation (or None), return_finding (optional finding ID to return to) #}
 <div class="rep-card">
   <div class="rep-card-head">
     <span class="mono rep-ip">{{ ip }}</span>
@@ -31,7 +31,7 @@
   <form method="post" action="{% url 'monitor:ip_lookup' %}" class="inline-actions">
     {% csrf_token %}
     <input type="hidden" name="ip" value="{{ ip }}">
-    {% if next_url %}<input type="hidden" name="next" value="{{ next_url }}">{% endif %}
+    {% if return_finding %}<input type="hidden" name="return_finding" value="{{ return_finding }}">{% endif %}
     {% if reputation %}<input type="hidden" name="refresh" value="on">{% endif %}
     <button type="submit" class="btn-ghost">{% if reputation %}Refresh reputation{% else %}Check reputation{% endif %}</button>
   </form>

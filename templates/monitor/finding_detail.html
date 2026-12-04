@@ -41,7 +41,7 @@
     {% for r in reputations %}
     <div>
       <h3 class="rep-role">{{ r.label }}</h3>
-      {% include 'monitor/_reputation_card.html' with ip=r.ip checkable=r.checkable reputation=r.reputation next_url=request.get_full_path %}
+      {% include 'monitor/_reputation_card.html' with ip=r.ip checkable=r.checkable reputation=r.reputation return_finding=finding.pk %}
     </div>
     {% endfor %}
   </div>

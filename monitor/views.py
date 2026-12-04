@@ -16,7 +16,7 @@ from django.http import HttpResponse
 from django.utils.text import slugify
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.http import url_has_allowed_host_and_scheme
+from django.utils.http import urlencode
 from django.views.decorators.http import require_POST
 
 from . import abuseipdb
@@ -271,22 +271,35 @@ def ip_reputation(request):
     })
 
 
+def _return_finding_url(request):
+    """Server-built URL of the finding page to return to, or None.
+
+    The client sends only an optional finding ID; the redirect target is always
+    built with reverse(), never taken from the request, so no user-supplied URL
+    can be redirected to (CodeQL py/url-redirection).
+    """
+    raw = request.POST.get('return_finding', '')
+    if not (raw.isascii() and raw.isdigit()):
+        return None
+    pk = int(raw)
+    if pk < 1 or not Finding.objects.filter(pk=pk).exists():
+        return None
+    return reverse('monitor:finding_detail', args=[pk])
+
+
 @require_POST
 @require_perm('monitor.check_ipreputation')
 def ip_lookup(request):
     """Run a (quota-consuming) AbuseIPDB lookup, then redirect back."""
     form = IPLookupForm(request.POST)
-    next_url = request.POST.get('next', '')
-    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()},
-                                           require_https=request.is_secure()):
-        next_url = ''
+    return_url = _return_finding_url(request)
 
     if not form.is_valid():
         messages.error(request, ' '.join(form.errors.get('ip', ['Enter a valid IP address.'])))
-        return redirect(next_url or 'monitor:ip_reputation')
+        return redirect(return_url or reverse('monitor:ip_reputation'))
 
-    ip = form.cleaned_data['ip']
-    destination = next_url or f"{reverse('monitor:ip_reputation')}?ip={ip}"
+    ip = form.cleaned_data['ip']  # normalized by ipaddress; only ever placed in the query string
+    destination = return_url or f"{reverse('monitor:ip_reputation')}?{urlencode({'ip': ip})}"
     try:
         result = abuseipdb.check_ip(ip, user=request.user, force_refresh=form.cleaned_data['refresh'])
     except abuseipdb.NonPublicIP as exc:

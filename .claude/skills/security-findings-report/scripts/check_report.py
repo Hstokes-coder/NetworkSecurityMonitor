@@ -127,11 +127,13 @@ def check(text, finding_ids, confirmed_ids):
         if not TZ_AFTER_RE.match(text[m.end():m.end() + 6]):
             problems.append(f'timestamp without time zone: "{m.group(0)}" (append " UTC")')
 
-    # 6. template leftovers
+    # 6. template leftovers (reported by line number only: placeholder text is arbitrary report
+    #    content and could contain a pasted secret, so it is never echoed)
     for m in PLACEHOLDER_RE.finditer(text):
-        problems.append(f'template placeholder left in report: "{m.group(0)[:40]}"')
+        problems.append(f'template placeholder left in report at line {text.count(chr(10), 0, m.start()) + 1}')
 
-    # 7. credentials
+    # 7. credentials. Only the fixed pattern label is reported; the matched text is never
+    #    stored or printed (see the CodeQL py/clear-text-logging dismissal in the development log).
     for label, pattern in SECRET_PATTERNS:
         if pattern.search(text):
             problems.append(f'possible credential in report: {label}')

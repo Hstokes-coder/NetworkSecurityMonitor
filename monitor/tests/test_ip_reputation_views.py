@@ -123,15 +123,51 @@ class IPReputationPageTests(IPReputationViewTestCase):
         self.assertContains(response, '243 reports')
         self.assertContains(response, 'Yes (score suppressed)')
 
-    def test_safe_next_redirect_only(self):
-        finding = Finding.objects.create(title='t', description='', source_ip=PUBLIC_IP)
-        detail = reverse('monitor:finding_detail', args=[finding.pk])
+    # --- Redirect after lookup (regression tests for CodeQL py/url-redirection #3, #4) ---------------
+
+    def lookup_redirect(self, **extra):
         self.client.force_login(self.analyst)
-        response = self.client.post(reverse('monitor:ip_lookup'), {'ip': PUBLIC_IP, 'next': detail})
-        self.assertRedirects(response, detail)
-        response = self.client.post(reverse('monitor:ip_lookup'),
-                                    {'ip': PUBLIC_IP, 'next': 'https://evil.example.com/'})
-        self.assertRedirects(response, f"{reverse('monitor:ip_reputation')}?ip={PUBLIC_IP}")
+        return self.client.post(reverse('monitor:ip_lookup'), {'ip': PUBLIC_IP, **extra})
+
+    def test_return_finding_id_redirects_to_server_built_finding_url(self):
+        finding = Finding.objects.create(title='t', description='', source_ip=PUBLIC_IP)
+        response = self.lookup_redirect(return_finding=str(finding.pk))
+        self.assertRedirects(response, reverse('monitor:finding_detail', args=[finding.pk]))
+
+    def test_default_redirect_is_fixed_page_with_encoded_ip(self):
+        self.assertRedirects(self.lookup_redirect(), f"{reverse('monitor:ip_reputation')}?ip={PUBLIC_IP}")
+
+    def test_user_supplied_next_url_is_never_followed(self):
+        """The old `next` parameter is ignored entirely: external, protocol-relative and
+        even same-site paths can no longer steer the redirect."""
+        fixed = f"{reverse('monitor:ip_reputation')}?ip={PUBLIC_IP}"
+        for target in ['https://evil.example.com/', '//evil.example.com/', '/\\evil.example.com',
+                       'javascript:alert(1)', '/admin/', reverse('monitor:dashboard')]:
+            with self.subTest(target=target):
+                response = self.lookup_redirect(next=target)
+                self.assertEqual(response['Location'], fixed)
+
+    def test_invalid_return_finding_values_fall_back_to_fixed_page(self):
+        fixed = f"{reverse('monitor:ip_reputation')}?ip={PUBLIC_IP}"
+        for value in ['999999', '0', '-1', 'abc', '1.5', '١', 'https://evil.example.com/', '//evil.example.com',
+                      '/findings/1/', '1/../../admin', ' 1', '']:
+            with self.subTest(value=value):
+                self.assertEqual(self.lookup_redirect(return_finding=value)['Location'], fixed)
+
+    def test_redirect_is_always_a_relative_site_path(self):
+        finding = Finding.objects.create(title='t', description='', source_ip=PUBLIC_IP)
+        for extra in [{}, {'return_finding': str(finding.pk)}, {'return_finding': 'evil'},
+                      {'next': 'https://evil.example.com/'}]:
+            with self.subTest(extra=extra):
+                location = self.lookup_redirect(**extra)['Location']
+                self.assertTrue(location.startswith('/') and not location.startswith('//'), location)
+
+    def test_invalid_ip_with_return_finding_still_returns_to_finding(self):
+        finding = Finding.objects.create(title='t', description='', source_ip=PUBLIC_IP)
+        self.client.force_login(self.analyst)
+        response = self.client.post(reverse('monitor:ip_lookup'), {'ip': 'not-an-ip', 'return_finding': str(finding.pk)})
+        self.assertRedirects(response, reverse('monitor:finding_detail', args=[finding.pk]), fetch_redirect_response=False)
+        self.get.assert_not_called()
 
 
 class FindingReputationIntegrationTests(IPReputationViewTestCase):
@@ -154,9 +190,14 @@ class FindingReputationIntegrationTests(IPReputationViewTestCase):
         self.assertContains(response, 'It is not sent to AbuseIPDB')
         self.get.assert_not_called()  # viewing a finding never triggers a lookup
 
+    def test_finding_page_form_sends_finding_id_not_url(self):
+        html = self.detail(self.analyst, self.public).content.decode()
+        self.assertIn(f'name="return_finding" value="{self.public.pk}"', html)
+        self.assertNotIn('name="next"', html)
+
     def test_check_from_finding_returns_to_finding_with_score(self):
         detail = reverse('monitor:finding_detail', args=[self.public.pk])
-        response = self.lookup(self.analyst, PUBLIC_IP, next=detail)
+        response = self.lookup(self.analyst, PUBLIC_IP, return_finding=str(self.public.pk))
         self.assertRedirects(response, detail)
         self.assertContains(response, 'Abuse confidence: High')
         self.assertContains(response, 'Refresh reputation</button>')

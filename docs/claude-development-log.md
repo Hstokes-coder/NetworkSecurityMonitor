@@ -696,6 +696,59 @@ checklist covers pre-deployment status, the hosting decision, production variabl
 smoke test, professor access, documentation, rollback and after-launch tasks. Open questions for the developer: course
 rubric or submission items, and FHSU hosting details.
 
+### CodeQL alert review and fixes (2026-12-04)
+
+The first CodeQL scan (CodeQL 2.27.6, commit `54e4002`) reported 4 alerts. Claude traced each one before acting.
+
+**#3 and #4: `py/url-redirection` (medium), `monitor/views.py:286` and `:308`.** After an AbuseIPDB lookup,
+`ip_lookup` redirected to a client-supplied `next` URL. It was validated with Django's `url_has_allowed_host_and_scheme`
+(same host, HTTPS when secure), and a test already showed `https://evil.example.com/` was refused, so it was **not
+exploitable**. CodeQL doesn't model that check, though. **Fix (developer-approved): remove the user-supplied URL
+entirely.**
+- The finding page's lookup form now sends `return_finding=<id>`.
+- `_return_finding_url()` accepts only ASCII digits for an existing finding, and builds the target with
+  `reverse('monitor:finding_detail', args=[pk])`.
+- Otherwise the redirect goes to the fixed IP Reputation page, with the normalized IP passed through `urlencode`.
+- `url_has_allowed_host_and_scheme` and the `next` parameter are gone from the app code.
+- **Regression tests (7):**
+  - the finding ID redirects to the server-built URL;
+  - the default redirect is the fixed page;
+  - `next` is ignored for external, protocol-relative, backslash, `javascript:` and same-site paths;
+  - invalid `return_finding` values fall back to the fixed page (`999999`, `0`, `-1`, `abc`, `1.5`, an Arabic-Indic
+    digit, URLs, paths, a leading space, empty);
+  - the `Location` header is always a site-relative path;
+  - an invalid IP still returns to the finding page;
+  - the finding page form sends the ID and no `next`.
+
+The alerts are left open so CodeQL can mark them fixed on its next scan, rather than being dismissed by hand.
+
+**#1 and #2: `py/clear-text-logging-sensitive-data` (high),
+`.claude/skills/security-findings-report/scripts/check_report.py:157` and `:161`.**
+
+*Verification:* Claude downloaded the analysis SARIF and read the data flow:
+`SECRET_PATTERNS` (line 50) → `label` (line 135) → f-string (line 137) → `problems` → `print` (lines 157 and 161).
+The source is flagged only because of its **name**. `label` is always one of four fixed description strings written in
+the source (for example `'private key block'`). The matched text is never stored or printed: `pattern.search(text)`
+is used only as a boolean. **Verdict: false positive** for the flagged flow.
+
+*Additional finding, not flagged by CodeQL:* while reviewing the rest of the file, Claude found that the template
+placeholder check echoed up to 40 characters of report text from inside `{{…}}`. A credential pasted into a
+placeholder would have been partly printed; running the same input through the `54e4002` checker confirmed it printed
+`{{ token=ffff…`. **Fixed:** the message now gives the line number only. After the fix, checker output contains only
+fixed labels, finding IDs, fixed-vocabulary words matched by the overclaim pattern, timestamps and line numbers, never
+arbitrary report text.
+
+*Regression test:* `test_checker_output_never_contains_secret_text` puts an 80-character hex key, a `password:`
+assignment, an `sk-ant-…` string and a key inside a placeholder into a report, then asserts that none of them (nor a
+20-character fragment) appears in the output. It fails against the old checker and passes against the new one.
+
+*Dismissed on GitHub* as "false positive", under the developer's account and with the developer's approval, each with
+a justification comment (256 and 247 characters, within GitHub's 280 limit) pointing to this entry.
+
+**Results:** 254/254 tests passing on PostgreSQL (7 new). `check` and `makemigrations --check` are clean,
+`check --deploy` shows only W021, `pip-audit` is clean, and the checker still passes `docs/acceptance-test/report.md`.
+Not yet committed or pushed: shown to the developer first.
+
 ---
 
 ## Roadmap

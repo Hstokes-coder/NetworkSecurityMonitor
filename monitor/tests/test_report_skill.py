@@ -130,6 +130,20 @@ class ReportCheckerTests(SimpleTestCase):
             with self.subTest(secret=secret[:20]):
                 self.assertTrue(any('possible credential' in p for p in problems(GOOD_REPORT + f'\n{secret}\n')))
 
+    def test_checker_output_never_contains_secret_text(self):
+        """Regression for CodeQL py/clear-text-logging #1 and #2: only fixed labels are reported,
+        never the matched credential, including inside a template placeholder."""
+        fake_key = 'f' * 80
+        fake_pw = 'password: Sup3r-S3cret-Lab-Value!'
+        fake_anthropic = 'sk-' + 'ant-' + 'Q' * 24
+        report = GOOD_REPORT + f'\n{fake_key}\n{fake_pw}\n{fake_anthropic}\n{{{{ token={fake_key} }}}}\n'
+        result = problems(report)
+        output = '\n'.join(result)
+        for secret in [fake_key, 'Sup3r-S3cret-Lab-Value!', fake_anthropic, fake_key[:20]]:
+            self.assertNotIn(secret, output)
+        self.assertIn('possible credential in report: long hex string (possible API key)', result)
+        self.assertTrue(any(p.startswith('template placeholder left in report at line ') for p in result))
+
     def test_confirmed_ids_must_be_in_scope(self):
         self.assertIn('--confirmed-ids not in --finding-ids: [99]', problems(GOOD_REPORT, confirmed=(8, 99)))
 

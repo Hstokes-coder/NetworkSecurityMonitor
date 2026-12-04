@@ -448,14 +448,17 @@ See `.env.example`.
 - **Uploaded CSV files are not stored.** They are validated, parsed into the database, and discarded.
   Values from the CSV are HTML-escaped wherever they are displayed.
 - **Authentication and role-based authorization** on every page (see [Roles and Permissions](#roles-and-permissions)).
+- **GitHub code scanning (CodeQL)** runs on every push. The first scan's alerts were traced and resolved: the lookup
+  redirect now uses a server-built URL from a finding ID (no user-supplied URL), and two `clear-text-logging` alerts on
+  the report checker were verified as false positives and dismissed with documented justification. See the development log.
 - **Known gap:** there is no login rate limiting or account lockout yet. It should be added before
   public deployment (Phase 6).
 
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **247/247 passing**. Independently confirmed by the developer from a macOS Terminal on 2026-12-04:
-all 247 tests passed in 30.684 seconds against PostgreSQL.
+`test_network_security_monitor` database. Current status: **254/254 passing**. The earlier 247-test suite was independently confirmed by the developer
+from a macOS Terminal on 2026-12-04: all 247 tests passed in 30.684 seconds against PostgreSQL.
 
 | Module | Covers |
 |---|---|
