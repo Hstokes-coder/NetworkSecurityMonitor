@@ -1,3 +1,170 @@
-from django.db import models
+"""Data models for the Network Security Monitor.
 
-# Create your models here.
+LogUpload          one uploaded CSV file (the raw file is not retained)
+NetworkEvent       one parsed row from a log upload
+Finding            a security finding produced by a detection rule or an analyst
+FindingStatusChange  audit trail of every finding status transition
+"""
+
+from django.conf import settings
+from django.db import models, transaction
+from django.utils import timezone
+
+
+class LogUpload(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', 'Pending'
+        PROCESSED = 'processed', 'Processed'
+        PARTIAL = 'partial', 'Processed with errors'
+        FAILED = 'failed', 'Failed'
+
+    MAX_STORED_ERRORS = 50
+
+    original_filename = models.CharField(max_length=255)
+    sha256 = models.CharField(max_length=64, unique=True, help_text='Fingerprint used to reject duplicate imports.')
+    size_bytes = models.PositiveIntegerField()
+    uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                    on_delete=models.SET_NULL, related_name='log_uploads')
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    total_rows = models.PositiveIntegerField(default=0)
+    imported_rows = models.PositiveIntegerField(default=0)
+    rejected_rows = models.PositiveIntegerField(default=0)
+    errors = models.JSONField(default=list, blank=True,
+                              help_text=f'First {MAX_STORED_ERRORS} row-level validation errors.')
+
+    class Meta:
+        ordering = ['-uploaded_at']
+
+    def __str__(self):
+        return f'{self.original_filename} ({self.get_status_display()})'
+
+
+class NetworkEvent(models.Model):
+    class Protocol(models.TextChoices):
+        TCP = 'TCP'
+        UDP = 'UDP'
+        ICMP = 'ICMP'
+        OTHER = 'OTHER', 'Other'
+
+    class Action(models.TextChoices):
+        ALLOW = 'ALLOW', 'Allow'
+        DENY = 'DENY', 'Deny'
+        DROP = 'DROP', 'Drop'
+
+    upload = models.ForeignKey(LogUpload, on_delete=models.CASCADE, related_name='events')
+    timestamp = models.DateTimeField()
+    src_ip = models.GenericIPAddressField()
+    src_port = models.PositiveIntegerField(null=True, blank=True)
+    dst_ip = models.GenericIPAddressField()
+    dst_port = models.PositiveIntegerField(null=True, blank=True)
+    protocol = models.CharField(max_length=5, choices=Protocol.choices)
+    action = models.CharField(max_length=5, choices=Action.choices)
+    bytes_sent = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        ordering = ['timestamp']
+        indexes = [
+            models.Index(fields=['src_ip', 'timestamp']),
+            models.Index(fields=['dst_port']),
+            models.Index(fields=['action']),
+        ]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(src_port__lte=65535), name='event_src_port_range'),
+            models.CheckConstraint(condition=models.Q(dst_port__lte=65535), name='event_dst_port_range'),
+        ]
+
+    def __str__(self):
+        return f'{self.timestamp:%Y-%m-%d %H:%M:%S} {self.src_ip} → {self.dst_ip}:{self.dst_port} {self.action}'
+
+
+class Finding(models.Model):
+    class Risk(models.IntegerChoices):
+        # Integer values make "order by severity" a simple sort.
+        LOW = 1, 'Low'
+        MEDIUM = 2, 'Medium'
+        HIGH = 3, 'High'
+        CRITICAL = 4, 'Critical'
+
+    class Status(models.TextChoices):
+        OPEN = 'open', 'Open'
+        INVESTIGATING = 'investigating', 'Investigating'
+        RESOLVED = 'resolved', 'Resolved'
+        FALSE_POSITIVE = 'false_positive', 'False Positive'
+
+    class Rule(models.TextChoices):
+        PORT_SCAN = 'port_scan', 'Port Scan'
+        REPEATED_DENIED = 'repeated_denied', 'Repeated Denied Connections'
+        SENSITIVE_PORT = 'sensitive_port', 'Sensitive Port Access'
+        LARGE_TRANSFER = 'large_transfer', 'Large Data Transfer'
+        MANUAL = 'manual', 'Manual'
+
+    CLOSED_STATUSES = {Status.RESOLVED, Status.FALSE_POSITIVE}
+
+    title = models.CharField(max_length=200)
+    description = models.TextField()
+    rule = models.CharField(max_length=20, choices=Rule.choices, default=Rule.MANUAL)
+    risk_level = models.PositiveSmallIntegerField(choices=Risk.choices, default=Risk.MEDIUM)
+    status = models.CharField(max_length=15, choices=Status.choices, default=Status.OPEN)
+    source_ip = models.GenericIPAddressField(null=True, blank=True)
+    destination_ip = models.GenericIPAddressField(null=True, blank=True)
+    upload = models.ForeignKey(LogUpload, null=True, blank=True, on_delete=models.CASCADE, related_name='findings')
+    events = models.ManyToManyField(NetworkEvent, blank=True, related_name='findings')
+    event_count = models.PositiveIntegerField(default=0)
+    first_seen = models.DateTimeField(null=True, blank=True)
+    last_seen = models.DateTimeField(null=True, blank=True)
+    analyst_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    resolved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-risk_level', '-created_at']
+        indexes = [models.Index(fields=['status', 'risk_level'])]
+        constraints = [
+            # A detection rule fires at most once per source IP per upload.
+            models.UniqueConstraint(fields=['rule', 'source_ip', 'upload'], name='unique_finding_per_rule_source_upload',
+                                    condition=~models.Q(rule='manual')),
+        ]
+
+    def __str__(self):
+        return f'[{self.get_risk_level_display()}] {self.title}'
+
+    @property
+    def is_open(self):
+        return self.status not in self.CLOSED_STATUSES
+
+    def set_status(self, new_status, user=None, note='', actor=''):
+        """Change status and record the transition in the audit trail.
+
+        `actor` identifies non-user callers (e.g. 'mcp-agent') for the audit log.
+        Returns the FindingStatusChange, or None if the status was unchanged.
+        """
+        new_status = self.Status(new_status)  # raises ValueError for invalid values
+        if new_status == self.status:
+            return None
+        with transaction.atomic():
+            change = FindingStatusChange.objects.create(
+                finding=self, old_status=self.status, new_status=new_status,
+                changed_by=user, actor=actor, note=note,
+            )
+            self.status = new_status
+            self.resolved_at = timezone.now() if new_status in self.CLOSED_STATUSES else None
+            self.save(update_fields=['status', 'resolved_at', 'updated_at'])
+        return change
+
+
+class FindingStatusChange(models.Model):
+    finding = models.ForeignKey(Finding, on_delete=models.CASCADE, related_name='status_history')
+    old_status = models.CharField(max_length=15, choices=Finding.Status.choices)
+    new_status = models.CharField(max_length=15, choices=Finding.Status.choices)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
+    actor = models.CharField(max_length=50, blank=True, help_text='Non-user actor, e.g. "mcp-agent".')
+    note = models.TextField(blank=True)
+    changed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-changed_at']
+
+    def __str__(self):
+        return f'{self.finding_id}: {self.old_status} → {self.new_status}'
