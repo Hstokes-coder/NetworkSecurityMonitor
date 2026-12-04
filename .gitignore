@@ -30,3 +30,6 @@ reports/
 
 # Personal Claude Code settings (project skills in .claude/skills/ ARE committed)
 .claude/settings.local.json
+
+# Git history backups (e.g. the pre-rewrite bundle) must never be committed
+*.bundle

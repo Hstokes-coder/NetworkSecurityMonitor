@@ -7,6 +7,19 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 > **Graduate final project — INF601 Advanced Programming with Python, Fort Hays State University.**
 > Only sample or authorized lab network data is used. No production or third-party traffic is analyzed.
 
+**Repository:** https://github.com/Hstokes-coder/NetworkSecurityMonitor · **Live site:** not yet deployed (hosting is being arranged)
+
+**License:** none. This is a course project; the code is public to view, but all rights are reserved.
+
+## Contents
+
+- [Features](#features) · [Tech Stack](#tech-stack) · [Project Structure](#project-structure) · [Local Setup](#local-setup)
+- [Environment Variables](#environment-variables) · [Roles and Permissions](#roles-and-permissions) · [CSV Log Format](#csv-log-format)
+- [Detection Logic](#detection-logic) · [IP Reputation (AbuseIPDB)](#ip-reputation-abuseipdb)
+- [MCP Server](#mcp-server-ai-agent-integration) · [Agent Skill](#agent-skill-security-findings-reports)
+- [Production Configuration](#production-configuration) · [Security Notes](#security-notes) · [Testing](#testing)
+- [AI-Assisted Development](#ai-assisted-development)
+
 ## Features
 
 | Feature | Status |
@@ -37,7 +50,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 ## Project Structure
 
 ```
-network_security_monitor/
+NetworkSecurityMonitor/
 ├── config/               # Django project settings, URLs, WSGI/ASGI
 ├── monitor/              # Main app
 │   ├── models.py         # LogUpload, NetworkEvent, Finding, FindingStatusChange
@@ -46,6 +59,8 @@ network_security_monitor/
 │   ├── roles.py          # Role groups and their permissions
 │   ├── forms.py          # Upload, status, and verdict forms
 │   ├── uploads.py        # Upload handler enforcing the size limit while streaming
+│   ├── client_ip.py      # Proxy-aware client IP for login lockouts
+│   ├── markdown_render.py  # Safe (HTML-escaped) Markdown rendering for reports
 │   ├── abuseipdb.py      # AbuseIPDB client: caching, rate limits, error handling
 │   ├── mcp_server.py     # MCP server (stdio) and tool definitions
 │   ├── mcp_tools.py      # MCP service layer: permission checks, queries, typed outputs
@@ -54,22 +69,27 @@ network_security_monitor/
 ├── templates/            # base.html layout, registration/login.html, 403.html, monitor/ pages
 ├── static/css/main.css   # Dashboard theme
 ├── sample_data/          # Synthetic lab CSV logs and the seeded generator script
-├── docs/                 # Development log and documentation
+├── docs/
+│   ├── claude-development-log.md   # How Claude Code was used, phase by phase
+│   ├── deployment-plan.md          # Production security and deployment plan
+│   ├── skill-evaluation/           # Agent Skill evaluation (iteration 1)
+│   └── acceptance-test/            # Live acceptance test evidence (Option A)
 ├── .env.example          # Template for environment variables (no secrets)
 ├── requirements.txt      # Runtime dependencies (pinned)
 ├── requirements-dev.txt  # Dev/CI tools (pip-audit)
 ├── gunicorn.conf.py      # Production WSGI server settings
 ├── deploy/nginx.conf.example  # Reverse proxy template (HTTPS, 6 MB body limit)
 ├── .mcp.json             # Registers the MCP server with Claude Code (no secrets)
-├── .claude/skills/security-findings-report/   # Agent Skill (SKILL.md, template, checker)
-├── manage.py
-└── requirements.txt
+├── .claude/skills/security-findings-report/   # Agent Skill (SKILL.md, template, checker, evals)
+└── manage.py
 ```
 
 ## Local Setup
 
-1. **Clone and create a virtual environment**
+1. **Clone and create a virtual environment** (Python 3.14, see `.python-version`)
    ```bash
+   git clone https://github.com/Hstokes-coder/NetworkSecurityMonitor.git
+   cd NetworkSecurityMonitor
    python3 -m venv .venv
    source .venv/bin/activate
    pip install -r requirements.txt
@@ -93,9 +113,10 @@ network_security_monitor/
    Paste the generated key into `DJANGO_SECRET_KEY`, set `DB_PASSWORD`, and set `DJANGO_DEBUG=True`
    for local development.
 
-4. **Migrate and run**
+4. **Migrate, create the cache table, and run**
    ```bash
    python manage.py migrate
+   python manage.py createcachetable   # shared cache used for the AbuseIPDB rate-limit pause
    python manage.py runserver
    ```
    Open http://127.0.0.1:8000/.
