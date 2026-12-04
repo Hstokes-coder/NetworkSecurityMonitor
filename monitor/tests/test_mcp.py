@@ -51,7 +51,10 @@ class AgentAccountTests(TestCase):
 
     def test_agent_cannot_log_in_to_web_ui(self):
         make_agent()
-        self.assertFalse(self.client.login(username=AGENT, password=''))
+        # Through the real login form (django-axes needs the request to identify the client).
+        for password in ['', 'mcp-agent', '!']:
+            self.client.post(reverse('login'), {'username': AGENT, 'password': password})
+            self.assertNotIn('_auth_user_id', self.client.session)
 
     def test_missing_or_inactive_agent_gives_setup_instructions(self):
         with self.assertRaisesMessage(ToolError, 'python manage.py setup_mcp_agent'):

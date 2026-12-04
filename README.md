@@ -24,7 +24,8 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | AbuseIPDB IP reputation: cached manual lookups, rate-limit handling, reputation on findings | ✅ Phase 3 |
 | MCP server (retrieve alerts, review findings, check IPs, update finding status) | ✅ Phase 4 |
 | Agent Skill `security-findings-report`, `save_report` MCP tool, and Reports page | ✅ Phase 5 |
-| Public deployment | ⏳ Phase 6 |
+| Production hardening: login lockout, shared cache, WhiteNoise, CSP, secure cookies, `DATABASE_URL`, Gunicorn | ✅ Phase 6 Step 1 |
+| Public deployment (course/FHSU infrastructure, see `docs/deployment-plan.md`) | ⏳ Phase 6 |
 
 ## Tech Stack
 
@@ -55,6 +56,10 @@ network_security_monitor/
 ├── sample_data/          # Synthetic lab CSV logs and the seeded generator script
 ├── docs/                 # Development log and documentation
 ├── .env.example          # Template for environment variables (no secrets)
+├── requirements.txt      # Runtime dependencies (pinned)
+├── requirements-dev.txt  # Dev/CI tools (pip-audit)
+├── gunicorn.conf.py      # Production WSGI server settings
+├── deploy/nginx.conf.example  # Reverse proxy template (HTTPS, 6 MB body limit)
 ├── .mcp.json             # Registers the MCP server with Claude Code (no secrets)
 ├── .claude/skills/security-findings-report/   # Agent Skill (SKILL.md, template, checker)
 ├── manage.py
@@ -337,6 +342,30 @@ Claude following `SKILL.md` step by step over the MCP protocol, not by an indepe
 No without-skill baseline was run, because it would have had `update_finding_status` available against the
 real database. An end-to-end run in a fresh Claude Code session ("Option A") remains the final acceptance test.
 
+## Production Configuration
+
+Run in production with `DJANGO_DEBUG=False` and `gunicorn -c gunicorn.conf.py config.wsgi` behind a reverse proxy
+(see `deploy/nginx.conf.example`). The full plan, including requirements review and hosting, is in
+[`docs/deployment-plan.md`](docs/deployment-plan.md).
+
+| Control | Implementation |
+|---|---|
+| Login attempt limiting | `django-axes`: a username + client-IP pair is locked on the 5th failure for 30 minutes (`AXES_FAILURE_LIMIT`, `AXES_COOLOFF_MINUTES`). Successful login resets the counter. Attempts are stored in PostgreSQL without passwords. Lockout page in the app theme. |
+| Client IP behind proxies | `monitor/client_ip.py` trusts `X-Forwarded-For` only for `DJANGO_TRUSTED_PROXY_COUNT` hops (default 0), so clients cannot spoof their IP to dodge lockouts |
+| Shared cache | Django database cache in PostgreSQL (`manage.py createcachetable`), so the AbuseIPDB rate-limit pause is shared by all Gunicorn workers |
+| Static files | WhiteNoise with hashed, compressed files (`collectstatic`) and long-lived cache headers |
+| Upload limits | App: streaming `SizeLimitedUploadHandler` (5 MB), `DATA_UPLOAD_MAX_MEMORY_SIZE` 1 MB. Gunicorn: request line, header and timeout limits. nginx: `client_max_body_size 6m`. |
+| HTTPS and cookies | SSL redirect, HSTS, `__Secure-` prefixed Secure and HttpOnly session and CSRF cookies, `SECURE_PROXY_SSL_HEADER` |
+| Content Security Policy | Django 6.1's built-in CSP: `default-src 'none'`, scripts, styles and images from `'self'` only, no `unsafe-inline`, `frame-ancestors 'none'`. Enforced in production, report-only in DEBUG. The app has no inline styles or scripts; the reputation gauge is an SVG. |
+| Database | `DATABASE_URL` (PostgreSQL only, `sslmode=require` recommended) with connection health checks; a least-privilege app role |
+| Dependencies | Pinned runtime `requirements.txt`; `pip-audit` (dev only) reports no known vulnerabilities |
+| MCP | Local stdio only; never connected to the production database |
+
+Production environment variables: `DJANGO_DEBUG=False`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`,
+`DJANGO_CSRF_TRUSTED_ORIGINS`, `DATABASE_URL`, `ABUSEIPDB_API_KEY` (a separate production key),
+`DJANGO_TRUSTED_PROXY_COUNT`, `DJANGO_SECURE_HSTS_SECONDS`, and optionally the `AXES_*` and `WEB_CONCURRENCY` / `GUNICORN_*` variables.
+See `.env.example`.
+
 ## Security Notes
 
 - **Secrets never live in code.** `.env` is git-ignored; only `.env.example` with placeholders is committed.
@@ -355,7 +384,7 @@ real database. An end-to-end run in a fresh Claude Code session ("Option A") rem
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **199/199 passing** (Phase 5).
+`test_network_security_monitor` database. Current status: **219/219 passing** (Phase 6 Step 1).
 
 | Module | Covers |
 |---|---|
@@ -369,6 +398,7 @@ The test suite runs against PostgreSQL. Django creates and drops a temporary
 | `test_ip_reputation_views.py` | Reputation page, lookup permissions, safe redirects, finding and list integration, no lookups on upload |
 | `test_reports.py` | Safe Markdown renderer (XSS cases), `save_report` service and protocol, Reports pages, permissions, download |
 | `test_report_skill.py` | Skill frontmatter (only read-only tools pre-approved), and every check in `check_report.py` including exit codes |
+| `test_production.py` | Login lockout (5th failure, per user and IP, reset, expiry, no stored passwords), proxy-aware client IP and spoofing, shared database cache across connections, CSP and no inline styles or scripts, production cookies, storage and limits, `DATABASE_URL` parsing |
 | `test_mcp.py` | Agent account setup; every tool's service logic and permissions; end-to-end MCP protocol calls (tool list and annotations, structured output, schema validation, audit trail, error messages, no key leakage) |
 
 AbuseIPDB tests use mocked responses and a reserved `.invalid` API URL, so the suite never contacts the

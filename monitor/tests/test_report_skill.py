@@ -121,8 +121,12 @@ class ReportCheckerTests(SimpleTestCase):
         self.assertTrue(any('template placeholder' in p for p in problems(template, ids=[], confirmed=())))
 
     def test_credentials_detected(self):
+        # Fake credential shapes are assembled at runtime so secret scanners (e.g. GitHub push
+        # protection) don't flag this test file; none of these are real credentials.
+        fake_key_header = '-----BEGIN ' + 'RSA PRIVATE KEY-----'
+        fake_anthropic = 'sk-' + 'ant-' + 'x' * 16
         for secret in ['a' * 80, 'ABUSEIPDB_API_KEY=0123456789abcdef', 'password: hunter2hunter2',
-                       '-----BEGIN RSA PRIVATE KEY-----', 'sk-ant-abcdefghijklmnop']:
+                       fake_key_header, fake_anthropic]:
             with self.subTest(secret=secret[:20]):
                 self.assertTrue(any('possible credential' in p for p in problems(GOOD_REPORT + f'\n{secret}\n')))
 

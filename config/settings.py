@@ -7,9 +7,12 @@ See `.env.example` for the full list of supported variables.
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
+import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -56,11 +59,14 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'axes',  # login attempt limiting
     'monitor.apps.MonitorConfig',
 ]
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',  # serves static files in production
+    'django.middleware.csp.ContentSecurityPolicyMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -69,6 +75,13 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    # Must be last: turns locked-out login attempts into the lockout page.
+    'axes.middleware.AxesMiddleware',
+]
+
+AUTHENTICATION_BACKENDS = [
+    'axes.backends.AxesStandaloneBackend',  # must be first: refuses locked-out attempts
+    'django.contrib.auth.backends.ModelBackend',
 ]
 
 ROOT_URLCONF = 'config.urls'
@@ -92,10 +105,19 @@ WSGI_APPLICATION = 'config.wsgi.application'
 
 
 # ---------------------------------------------------------------------------
-# Database — PostgreSQL by default; DB_ENGINE=sqlite for offline testing only.
+# Database — PostgreSQL. In production, set DATABASE_URL (with sslmode=require);
+# locally, the DB_* variables are used. DB_ENGINE=sqlite is for offline testing only.
 # ---------------------------------------------------------------------------
 
-if os.environ.get('DB_ENGINE', 'postgresql').lower() == 'sqlite':
+if os.environ.get('DATABASE_URL'):
+    DATABASES = {'default': dj_database_url.parse(
+        os.environ['DATABASE_URL'],
+        conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '60')),
+        conn_health_checks=True,
+    )}
+    if not DATABASES['default']['ENGINE'].endswith('postgresql'):
+        raise ImproperlyConfigured('DATABASE_URL must point to a PostgreSQL database.')
+elif os.environ.get('DB_ENGINE', 'postgresql').lower() == 'sqlite':
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.sqlite3',
@@ -112,6 +134,7 @@ else:
             'HOST': os.environ.get('DB_HOST', 'localhost'),
             'PORT': os.environ.get('DB_PORT', '5432'),
             'CONN_MAX_AGE': int(os.environ.get('DB_CONN_MAX_AGE', '60')),
+            'CONN_HEALTH_CHECKS': True,
             'OPTIONS': {'sslmode': os.environ.get('DB_SSLMODE', 'prefer')},
         }
     }
@@ -149,11 +172,22 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
+# Production: hashed, compressed files built by `collectstatic` and served by WhiteNoise.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': (
+        'django.contrib.staticfiles.storage.StaticFilesStorage' if DEBUG
+        else 'whitenoise.storage.CompressedManifestStaticFilesStorage')},
+}
+
 MEDIA_URL = 'media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 # Upper bound for uploaded CSV log files (bytes). Default 5 MB.
 MAX_LOG_UPLOAD_SIZE = int(os.environ.get('MAX_LOG_UPLOAD_SIZE', str(5 * 1024 * 1024)))
+
+# Non-file request bodies (forms) are small; uploads are limited separately below.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
 
 FILE_UPLOAD_HANDLERS = [
     'monitor.uploads.SizeLimitedUploadHandler',  # aborts oversized files while streaming
@@ -175,6 +209,22 @@ SESSION_COOKIE_AGE = int(os.environ.get('DJANGO_SESSION_COOKIE_AGE', str(8 * 60 
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_HTTPONLY = True
+
+# ---------------------------------------------------------------------------
+# Login attempt limiting (django-axes). A username + client IP pair is locked
+# for 30 minutes after 5 failures, so an attacker elsewhere can't lock out a
+# real user. Attempts are stored in PostgreSQL, so all workers share them.
+# ---------------------------------------------------------------------------
+
+AXES_FAILURE_LIMIT = int(os.environ.get('AXES_FAILURE_LIMIT', '5'))
+AXES_COOLOFF_TIME = timedelta(minutes=int(os.environ.get('AXES_COOLOFF_MINUTES', '30')))
+AXES_LOCKOUT_PARAMETERS = [['username', 'ip_address']]
+AXES_RESET_ON_SUCCESS = True
+AXES_LOCKOUT_TEMPLATE = 'registration/locked_out.html'
+AXES_CLIENT_IP_CALLABLE = 'monitor.client_ip.get_client_ip'
+# Number of reverse proxies in front of Django that append to X-Forwarded-For.
+# 0 (default) ignores the header entirely, so clients cannot spoof their IP.
+TRUSTED_PROXY_COUNT = int(os.environ.get('DJANGO_TRUSTED_PROXY_COUNT', '0'))
 
 
 # ---------------------------------------------------------------------------
@@ -223,6 +273,25 @@ MCP_AGENT_USERNAME = os.environ.get('MCP_AGENT_USERNAME', 'mcp-agent')
 
 SESSION_COOKIE_HTTPONLY = True
 X_FRAME_OPTIONS = 'DENY'
+
+# Content Security Policy: the app uses no inline scripts or styles and loads
+# nothing from other origins. Enforced in production; report-only while DEBUG
+# so Django's debug pages (which use inline styles) still render.
+_CSP = {
+    'default-src': [CSP.NONE],
+    'script-src': [CSP.SELF],
+    'style-src': [CSP.SELF],
+    'img-src': [CSP.SELF, 'data:'],
+    'font-src': [CSP.SELF],
+    'connect-src': [CSP.SELF],
+    'form-action': [CSP.SELF],
+    'base-uri': [CSP.NONE],
+    'frame-ancestors': [CSP.NONE],
+}
+if DEBUG:
+    SECURE_CSP_REPORT_ONLY = _CSP
+else:
+    SECURE_CSP = _CSP
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = 'same-origin'
 
@@ -230,11 +299,27 @@ if not DEBUG:
     SECURE_SSL_REDIRECT = env_bool('DJANGO_SECURE_SSL_REDIRECT', True)
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # __Secure- prefix: browsers accept these cookies only over HTTPS with Secure set.
+    SESSION_COOKIE_NAME = '__Secure-sessionid'
+    CSRF_COOKIE_NAME = '__Secure-csrftoken'
     SECURE_HSTS_SECONDS = int(os.environ.get('DJANGO_SECURE_HSTS_SECONDS', '31536000'))
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = env_bool('DJANGO_SECURE_HSTS_PRELOAD', False)
     # Most PaaS hosts terminate TLS at a proxy and set this header.
     SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+
+# ---------------------------------------------------------------------------
+# Cache — PostgreSQL-backed so every worker process shares it (used for the
+# AbuseIPDB rate-limit pause). Create the table with `manage.py createcachetable`.
+# ---------------------------------------------------------------------------
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.db.DatabaseCache',
+        'LOCATION': 'nsm_cache',
+    }
+}
 
 
 # ---------------------------------------------------------------------------

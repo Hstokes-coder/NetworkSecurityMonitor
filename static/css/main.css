@@ -228,3 +228,10 @@ button.btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; }
 .report-body .table { margin-bottom: 12px; }
 .finding-links { list-style: none; padding: 0; margin: 0 0 8px; font-size: 13px; line-height: 2; }
 @media (max-width: 860px) { .report-layout { grid-template-columns: 1fr; } }
+
+/* ---- Phase 6: SVG gauge (CSP-safe) ---- */
+svg.gauge { display: block; width: 100%; }
+.rep-fill-none { fill: var(--muted); }
+.rep-fill-low { fill: var(--low); }
+.rep-fill-medium { fill: var(--medium); }
+.rep-fill-high { fill: var(--critical); }

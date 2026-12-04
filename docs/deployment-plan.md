@@ -1,6 +1,6 @@
 # Phase 6: Production Security and Deployment Plan
 
-**Status:** decisions recorded 2026-12-04; hosting details pending. Nothing has been purchased, pushed, or deployed.
+**Status:** Step 1 (host-independent hardening) implemented and verified 2026-12-04; hosting details pending. Nothing has been purchased, pushed, or deployed.
 
 ### Developer decisions (2026-12-04)
 

@@ -1,0 +1,13 @@
+{% extends 'base.html' %}
+{% block title %}Too many attempts{% endblock %}
+{% block body %}
+<main class="auth-wrap">
+  <div class="card auth-card">
+    <div class="brand auth-brand">{% include 'partials/shield.svg' %}<span>NetSec Monitor</span></div>
+    <h1>Too many sign-in attempts</h1>
+    <p class="muted">This account is temporarily locked for sign-ins from your network after repeated failures.
+      Try again in 30 minutes, or contact an administrator.</p>
+    <p class="help">Lockouts are recorded for security review.</p>
+  </div>
+</main>
+{% endblock %}

@@ -459,6 +459,73 @@ lookup in `detection.py` is proposed for the developer to approve.
 
 ---
 
+## Phase 6: Production Security and Deployment (2026-12-04)
+
+### Housekeeping before Phase 6
+- **Evaluation files committed** (`b1b0786`) after auditing all 55 files. There were no real secrets, emails or local
+  paths. All network data is lab or documentation addresses. The only other IPs are `127.0.0.1`, a multicast example,
+  and `8.8.8.8` (public DNS, from the Phase 3 key check). The one "credential" hit was the README placeholder `<long-random>`.
+- **SSH label fix** (`eb78ec4`): a display-only `SERVICE_NAMES` table, so port 22 reads "SSH" and unlisted ports read
+  "unknown service". Thresholds and the sensitive-port list are unchanged, which a test verifies.
+
+### Plan and decisions (`37a6877`, `docs/deployment-plan.md`)
+
+The requirements review found 9 of 11 done. Git commits are only partly done (local only), and public deployment is
+missing. It also found deployment blockers: unstyled pages with `DEBUG=False`, no WSGI server, no login limiting,
+a per-process cache, and no professor access. A search of free hosting found Render's free Postgres expires after 30
+days and PythonAnywhere's free tier is MySQL-only, so Render + Neon was proposed as the fallback.
+
+The developer chose:
+- **course/FHSU infrastructure** (details pending);
+- **all five packages approved**;
+- a **public GitHub repository**;
+- **MCP local-only**;
+- their **GitHub noreply email** for public commits. Claude explained where to find it (Settings → Emails → "Keep my
+  email addresses private") and will change nothing until the developer supplies it.
+
+### Step 1: Host-independent hardening
+
+**Checked the installed packages before configuring them:**
+- **django-axes 9.1** no longer uses `django-ipware`; without a callable it uses `REMOTE_ADDR`. Behind a proxy, every
+  user would then share the proxy's IP and lockout. Claude wrote `monitor/client_ip.py`, which trusts
+  `X-Forwarded-For` only for a configured number of proxy hops (default 0), taking the Nth address from the right so
+  forged left-hand entries are ignored.
+- **Django 6.1 has built-in CSP** (`django.middleware.csp`, `SECURE_CSP`), so no extra package was needed.
+
+| Item | Change |
+|---|---|
+| Login limiting | `django-axes`: username + IP locked on the 5th failure for 30 minutes, reset on success, themed `locked_out.html` (HTTP 429), axes backend first and middleware last |
+| Shared cache | `DatabaseCache` in PostgreSQL (`createcachetable`), so the AbuseIPDB pause is shared by all workers |
+| Static files | WhiteNoise + `CompressedManifestStaticFilesStorage` when not DEBUG |
+| Upload and request limits | `DATA_UPLOAD_MAX_MEMORY_SIZE` 1 MB; `gunicorn.conf.py` (header limits, 60 s timeout, `forwarded_allow_ips` = localhost); `deploy/nginx.conf.example` (`client_max_body_size 6m`, overwrite `X-Forwarded-For`) |
+| HTTPS and cookies | Added `__Secure-` cookie names in production; existing SSL redirect, HSTS and proxy header kept |
+| CSP | `default-src 'none'`, `'self'` for scripts, styles, images and fonts, `frame-ancestors 'none'`, no `unsafe-inline`. The **one** inline style in the app (the reputation gauge width) became an SVG `width` attribute, so the strict policy works. |
+| Database | `DATABASE_URL` via `dj-database-url`, rejects non-PostgreSQL URLs; `CONN_HEALTH_CHECKS` on |
+| Dependencies | `requirements.txt` (42 runtime pins) and `requirements-dev.txt` (`pip-audit`); `.python-version` 3.14 |
+
+**Problems found and fixed during Step 1:**
+- Claude first wrote a confusing `AXES_FAILURE_LIMIT` line that hid a forward reference to `env_int`, and replaced
+  it with a direct `int(os.environ.get(...))`.
+- An existing test used the test client's `login()`, which django-axes rejects because there is no request to take
+  an IP from. The test now signs in through the real login form.
+- Two new tests had wrong expectations. Axes locks *on* the 5th failure, so that attempt itself returns 429. And the
+  CSP enum's string form needed `str()`. The behavior was correct in both cases.
+- Before a public push, GitHub push protection could flag the checker test's fake `sk-ant-…` key and private-key
+  header, so those strings are now assembled at runtime. They remain in earlier commits.
+
+### Verification
+
+| Check | Result |
+|---|---|
+| Test suite on PostgreSQL | **219/219 passing**, 17 new in `test_production.py` |
+| `pip-audit -r requirements.txt` and the whole environment | **No known vulnerabilities** |
+| Production rehearsal (`DEBUG=False`, `DATABASE_URL` to local PostgreSQL) | `collectstatic`: 131 files, hashed and gzip. `check --deploy`: only the deliberate W021 (HSTS preload). `migrate --check`: clean. |
+| Gunicorn in production mode (anonymous GETs only, no accounts) | Login page 200 with hashed CSS; strict CSP, `X-Frame-Options: DENY`, `nosniff`, `same-origin` referrer and COOP headers; `__Secure-csrftoken` Secure and HttpOnly; CSS `Cache-Control: immutable`; anonymous dashboard redirects to login; 404 with no traceback; no errors in the Gunicorn log |
+| MCP after adding axes | 0 bytes of stray stdout; stdio still lists 6 tools; read-only call works. MCP stays local-only. |
+| **Full Git history scan** (13 commits, 185 file versions) | No real secrets; no `django-insecure` key; no emails or local paths in contents. Every pattern hit is a placeholder, environment lookup, fake test value or CIDR base. **Only personal data:** the FHSU email in commit author and committer metadata, to be replaced with the GitHub noreply address before any push. |
+
+---
+
 ## Roadmap
 
 | Phase | Scope |

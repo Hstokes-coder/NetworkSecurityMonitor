@@ -7,9 +7,10 @@
   {% if not checkable %}
     <p class="muted">Private, reserved or documentation address. It is not sent to AbuseIPDB.</p>
   {% elif reputation %}
-    <div class="gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ reputation.abuse_confidence_score }}" aria-label="Abuse confidence score">
-      <div class="gauge-fill rep-bg-{{ reputation.level }}" style="width: {{ reputation.abuse_confidence_score }}%"></div>
-    </div>
+    {# SVG width attribute instead of an inline style, so the strict CSP (style-src 'self') allows it. #}
+    <svg class="gauge" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ reputation.abuse_confidence_score }}" aria-label="Abuse confidence score" preserveAspectRatio="none">
+      <rect class="gauge-fill rep-fill-{{ reputation.level }}" x="0" y="0" height="100%" width="{{ reputation.abuse_confidence_score }}%" rx="4"></rect>
+    </svg>
     <p class="gauge-label"><strong>{{ reputation.abuse_confidence_score }}%</strong> abuse confidence
       · {{ reputation.total_reports }} report{{ reputation.total_reports|pluralize }} from {{ reputation.num_distinct_users }} source{{ reputation.num_distinct_users|pluralize }}</p>
     <dl class="meta compact">
