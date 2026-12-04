@@ -40,6 +40,16 @@ DEFAULTS = {
     'INTERNAL_NETWORKS': ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'],
 }
 
+# Display names for well-known ports, used only in finding descriptions.
+# This does not change which ports are "sensitive" (settings.DETECTION['SENSITIVE_PORTS']).
+SERVICE_NAMES = {
+    20: 'FTP data', 21: 'FTP', 22: 'SSH', 23: 'Telnet', 25: 'SMTP', 53: 'DNS', 80: 'HTTP',
+    110: 'POP3', 123: 'NTP', 143: 'IMAP', 161: 'SNMP', 389: 'LDAP', 443: 'HTTPS', 445: 'SMB',
+    465: 'SMTPS', 587: 'SMTP submission', 993: 'IMAPS', 995: 'POP3S', 1433: 'Microsoft SQL Server',
+    1521: 'Oracle DB', 3306: 'MySQL', 3389: 'RDP', 5432: 'PostgreSQL', 5900: 'VNC', 6379: 'Redis',
+    8080: 'HTTP alternate', 8443: 'HTTPS alternate', 27017: 'MongoDB',
+}
+
 REVIEW_NOTE = ('This is an automated detection of suspicious activity, not a confirmed attack. '
                'An analyst should review the linked events before confirming or dismissing it.')
 DENIED_ACTIONS = {NetworkEvent.Action.DENY, NetworkEvent.Action.DROP}
@@ -105,6 +115,11 @@ def _targets(events):
 def _single_target(events):
     targets = _targets(events)
     return targets[0] if len(targets) == 1 else None
+
+
+def _service_name(port, cfg):
+    """Human-readable service for a port, e.g. 22 -> 'SSH'."""
+    return cfg['SENSITIVE_PORTS'].get(port) or SERVICE_NAMES.get(port, 'unknown service')
 
 
 def _fmt_bytes(n):
@@ -183,7 +198,7 @@ def detect_repeated_denied(events, cfg):
         evs = sorted(hit['events'], key=lambda e: e.timestamp)
         ports = sorted(hit['ports'])
         critical = bool(critical_ports & hit['ports'])
-        services = ', '.join(f'{p} ({cfg["SENSITIVE_PORTS"].get(p, "service")})' for p in ports)
+        services = ', '.join(f'{p} ({_service_name(p, cfg)})' for p in ports)
         yield Candidate(
             rule=Finding.Rule.REPEATED_DENIED, source_ip=src,
             risk_level=Finding.Risk.CRITICAL if critical else Finding.Risk.HIGH,

@@ -78,6 +78,30 @@ class BruteForceDetectionTests(DetectionTestCase):
             self.add(i * 15, ATTACKER, SERVER, 8080, action='DROP')
         [finding] = self.detect(Finding.Rule.REPEATED_DENIED)
         self.assertEqual(finding.risk_level, Finding.Risk.HIGH)
+        self.assertIn('Port(s): 8080 (HTTP alternate)', finding.description)
+
+    def test_ssh_port_labelled_ssh(self):
+        for i in range(20):
+            self.add(i * 15, ATTACKER, SERVER, 22, action='DENY')
+        [finding] = self.detect(Finding.Rule.REPEATED_DENIED)
+        self.assertIn('Port(s): 22 (SSH)', finding.description)
+        self.assertNotIn('(service)', finding.description)
+
+    def test_unlisted_port_labelled_unknown_service(self):
+        for i in range(20):
+            self.add(i * 15, ATTACKER, SERVER, 40000, action='DENY')
+        [finding] = self.detect(Finding.Rule.REPEATED_DENIED)
+        self.assertIn('Port(s): 40000 (unknown service)', finding.description)
+
+    def test_label_fix_leaves_thresholds_and_sensitive_ports_unchanged(self):
+        from monitor.detection import get_config
+        cfg = get_config()
+        self.assertEqual((cfg['BRUTE_FORCE_MIN_ATTEMPTS'], cfg['BRUTE_FORCE_WINDOW_MINUTES'],
+                          cfg['PORT_SCAN_MIN_PORTS'], cfg['PORT_SCAN_WINDOW_MINUTES'],
+                          cfg['LARGE_TRANSFER_MIN_BYTES'], cfg['LARGE_TRANSFER_WINDOW_MINUTES']),
+                         (20, 10, 20, 5, 500_000_000, 60))
+        self.assertNotIn(22, cfg['SENSITIVE_PORTS'])  # allowed SSH is still not flagged as sensitive
+        self.assertEqual(cfg['BRUTE_FORCE_CRITICAL_PORTS'], [22, 3389])
 
     def test_false_positive_allowed_connections(self):
         for i in range(50):  # a legitimate admin's SSH sessions
