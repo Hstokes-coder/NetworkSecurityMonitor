@@ -12,6 +12,8 @@ from django.contrib.auth.decorators import permission_required
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Count, OuterRef, Q, Subquery
+from django.http import HttpResponse
+from django.utils.text import slugify
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
@@ -19,7 +21,8 @@ from django.views.decorators.http import require_POST
 
 from . import abuseipdb
 from .forms import FindingStatusForm, FindingVerdictForm, IPLookupForm, LogUploadForm
-from .models import Finding, IPReputation, LogUpload, NetworkEvent
+from .markdown_render import render_markdown
+from .models import Finding, IPReputation, LogUpload, NetworkEvent, SecurityReport
 from .parsers import LogImportError, import_log_csv
 
 OPEN_Q = ~Q(status__in=Finding.CLOSED_STATUSES)
@@ -304,9 +307,35 @@ def ip_lookup(request):
     return redirect(destination)
 
 
+@require_perm('monitor.view_securityreport')
 def reports(request):
-    return render(request, 'monitor/placeholder.html', {
-        'title': 'Reports',
-        'description': 'Generate security findings reports for review and handoff.',
-        'phase': 'Phase 5',
+    q = request.GET.get('q', '').strip()[:100]
+    qs = SecurityReport.objects.select_related('created_by').annotate(finding_count=Count('findings'))
+    if q:
+        qs = qs.filter(Q(title__icontains=q) | Q(scope__icontains=q))
+    query = request.GET.copy()
+    query.pop('page', None)
+    return render(request, 'monitor/reports.html', {
+        'page': Paginator(qs.order_by('-created_at'), 20).get_page(request.GET.get('page')),
+        'q': q, 'querystring': query.urlencode(),
     })
+
+
+@require_perm('monitor.view_securityreport')
+def report_detail(request, pk):
+    report = get_object_or_404(SecurityReport.objects.select_related('created_by'), pk=pk)
+    return render(request, 'monitor/report_detail.html', {
+        'report': report,
+        'body': render_markdown(report.markdown),
+        'findings': report.findings.all() if request.user.has_perm('monitor.view_finding') else None,
+    })
+
+
+@require_perm('monitor.view_securityreport')
+def report_download(request, pk):
+    report = get_object_or_404(SecurityReport, pk=pk)
+    filename = f'{slugify(report.title)[:80] or "security-report"}-{report.created_at:%Y%m%d}.md'
+    response = HttpResponse(report.markdown, content_type='text/markdown; charset=utf-8')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response

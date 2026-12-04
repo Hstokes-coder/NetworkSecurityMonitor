@@ -257,3 +257,24 @@ class IPReputation(models.Model):
     def is_fresh(self, max_age_hours=None):
         hours = settings.ABUSEIPDB_CACHE_HOURS if max_age_hours is None else max_age_hours
         return timezone.now() - self.checked_at < timedelta(hours=hours)
+
+
+class SecurityReport(models.Model):
+    """A security findings report (Markdown), typically written by the report Agent Skill via MCP."""
+
+    MAX_MARKDOWN_CHARS = 200_000
+
+    title = models.CharField(max_length=200)
+    markdown = models.TextField(help_text='Report body in Markdown. Rendered with HTML escaped.')
+    scope = models.CharField(max_length=500, blank=True, help_text='Filters/time range the report covers.')
+    findings = models.ManyToManyField(Finding, blank=True, related_name='reports')
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='+')
+    actor = models.CharField(max_length=50, blank=True, help_text='Non-user author, e.g. "mcp-agent".')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return self.title

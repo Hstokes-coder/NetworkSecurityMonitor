@@ -15,4 +15,6 @@ urlpatterns = [
     path('ip-reputation/', views.ip_reputation, name='ip_reputation'),
     path('ip-reputation/lookup/', views.ip_lookup, name='ip_lookup'),
     path('reports/', views.reports, name='reports'),
+    path('reports/<int:pk>/', views.report_detail, name='report_detail'),
+    path('reports/<int:pk>/download/', views.report_download, name='report_download'),
 ]

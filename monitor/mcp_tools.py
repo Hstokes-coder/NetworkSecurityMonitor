@@ -19,7 +19,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
 from . import abuseipdb
-from .models import Finding, IPReputation, LogUpload, NetworkEvent
+from .models import Finding, IPReputation, LogUpload, NetworkEvent, SecurityReport
 
 AGENT_ACTOR = 'mcp-agent'
 
@@ -126,6 +126,15 @@ class StatusUpdateResult(BaseModel):
     changed_by: str
     changed_at: datetime
     explanation: str
+
+
+class SavedReport(BaseModel):
+    report_id: int
+    title: str
+    path: str = Field(description='Where the report is viewable in the web app (login required).')
+    finding_count: int
+    characters: int
+    created_at: datetime
 
 
 class ReputationResult(BaseModel):
@@ -291,3 +300,30 @@ def update_status(user, finding_id: int, status: str, explanation: str) -> Statu
         verdict=finding.get_verdict_display(), changed_by=user.get_username(),
         changed_at=change.changed_at, explanation=explanation,
     )
+
+
+def save_report(user, title: str, markdown: str, finding_ids: list[int], scope: str = '') -> SavedReport:
+    """Store a Markdown report and link it to the findings it covers. Never modifies findings."""
+    require(user, 'monitor.add_securityreport')
+    title, markdown, scope = title.strip(), markdown.strip(), scope.strip()
+    if len(title) < 5:
+        raise ToolError('title must be at least 5 characters.')
+    if not markdown:
+        raise ToolError('markdown must not be empty.')
+    if len(markdown) > SecurityReport.MAX_MARKDOWN_CHARS:
+        raise ToolError(f'Report is too long ({len(markdown):,} characters; maximum '
+                        f'{SecurityReport.MAX_MARKDOWN_CHARS:,}). Summarize lower-risk findings in a table.')
+    ids = sorted(set(finding_ids))
+    found = set(Finding.objects.filter(pk__in=ids).values_list('pk', flat=True))
+    missing = [i for i in ids if i not in found]
+    if missing:
+        raise ToolError(f'Unknown finding IDs: {missing}. Only cite findings returned by get_alerts/get_finding.')
+    from django.db import transaction
+    from django.urls import reverse
+    with transaction.atomic():
+        report = SecurityReport.objects.create(title=title[:200], markdown=markdown, scope=scope[:500],
+                                               created_by=user, actor=AGENT_ACTOR)
+        report.findings.set(ids)
+    return SavedReport(report_id=report.pk, title=report.title,
+                       path=reverse('monitor:report_detail', args=[report.pk]),
+                       finding_count=len(ids), characters=len(markdown), created_at=report.created_at)

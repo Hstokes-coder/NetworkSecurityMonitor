@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}{{ report.title }}{% endblock %}
+{% block heading %}Report{% endblock %}
+
+{% block content %}
+<div class="page-actions">
+  <a class="link" href="{% url 'monitor:reports' %}">← All reports</a>
+  <a class="btn btn-secondary" href="{% url 'monitor:report_download' report.pk %}">Download .md</a>
+</div>
+
+<section class="grid-2 report-layout">
+  <article class="card report-body">{{ body }}</article>
+  <aside class="card">
+    <dl class="meta compact">
+      <dt>Created (UTC)</dt><dd>{{ report.created_at|date:"Y-m-d H:i" }}</dd>
+      <dt>Author</dt><dd>{{ report.created_by|default:report.actor|default:"—" }}</dd>
+      <dt>Scope</dt><dd>{{ report.scope|default:"—" }}</dd>
+    </dl>
+    {% if findings is not None %}
+    <h3>Findings covered ({{ findings|length }})</h3>
+    <ul class="finding-links">
+      {% for f in findings %}<li>{% include 'monitor/_risk_badge.html' with finding=f %} <a class="link" href="{% url 'monitor:finding_detail' f.pk %}">#{{ f.pk }} {{ f.title|truncatechars:48 }}</a> <span class="muted">· {{ f.get_status_display }}</span></li>{% empty %}<li class="muted">None linked.</li>{% endfor %}
+    </ul>
+    <p class="help">Statuses shown are current, and may have changed since the report was written.</p>
+    {% endif %}
+  </aside>
+</section>
+{% endblock %}

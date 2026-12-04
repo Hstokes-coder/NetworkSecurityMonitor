@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Finding, FindingStatusChange, IPReputation, LogUpload, NetworkEvent
+from .models import Finding, FindingStatusChange, IPReputation, LogUpload, NetworkEvent, SecurityReport
 
 
 @admin.register(LogUpload)
@@ -42,3 +42,11 @@ class IPReputationAdmin(admin.ModelAdmin):
     list_display = ('ip_address', 'abuse_confidence_score', 'total_reports', 'country_code', 'isp', 'checked_at')
     search_fields = ('ip_address', 'isp', 'domain')
     readonly_fields = [f.name for f in IPReputation._meta.fields]  # cache rows come only from the API
+
+
+@admin.register(SecurityReport)
+class SecurityReportAdmin(admin.ModelAdmin):
+    list_display = ('title', 'created_by', 'actor', 'created_at')
+    search_fields = ('title', 'scope')
+    readonly_fields = ('created_by', 'actor', 'created_at')
+    filter_horizontal = ('findings',)

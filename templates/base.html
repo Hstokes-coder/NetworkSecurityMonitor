@@ -28,7 +28,9 @@
         {% if perms.monitor.view_ipreputation %}
         <a href="{% url 'monitor:ip_reputation' %}" class="{% if name == 'ip_reputation' %}active{% endif %}">IP Reputation</a>
         {% endif %}
-        <a href="{% url 'monitor:reports' %}" class="{% if name == 'reports' %}active{% endif %}">Reports</a>
+        {% if perms.monitor.view_securityreport %}
+        <a href="{% url 'monitor:reports' %}" class="{% if name == 'reports' or name == 'report_detail' %}active{% endif %}">Reports</a>
+        {% endif %}
       </nav>
       {% endwith %}
       <p class="sidebar-foot">Authorized lab data only</p>

@@ -24,3 +24,6 @@ uploads/
 .DS_Store
 .idea/
 .vscode/
+
+# Generated security reports (contain internal network details)
+reports/

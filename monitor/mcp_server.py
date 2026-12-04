@@ -27,6 +27,7 @@ Network Security Monitor: triage security findings detected in authorized lab ne
 
 Suggested workflow: get_security_summary -> get_alerts -> get_finding for details ->
 check_ip_reputation for public source IPs when useful -> update_finding_status with a clear explanation.
+Reports: gather data with the read-only tools, then save_report (it never changes findings).
 
 Important:
 - Findings are automated detections of SUSPICIOUS activity, not confirmed attacks. You cannot
@@ -122,5 +123,19 @@ def build_server() -> MCPServer:
         """Change a finding's status. The change is audited under the agent account with your
         explanation and can be reversed by an analyst. This tool cannot confirm attacks."""
         return _db_tool(t.update_status)(finding_id, status=status, explanation=explanation)
+
+    @server.tool(title='Save report', annotations=ToolAnnotations(
+        read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=False))
+    def save_report(
+        title: Annotated[str, Field(min_length=5, max_length=200, description='Report title.')],
+        markdown: Annotated[str, Field(min_length=1, description='Full report in Markdown.')],
+        finding_ids: Annotated[list[int], Field(max_length=500, description=(
+            'IDs of every finding the report covers (must exist).'))],
+        scope: Annotated[str, Field(max_length=500, description=(
+            "What the report covers, e.g. 'Open findings, all risks, 2026-12-01 to 2026-12-03 (UTC)'."))] = '',
+    ) -> t.SavedReport:
+        """Save a finished security findings report so analysts can read it on the web app's Reports page.
+        Creates a new report each call and links it to the cited findings. Does not change any finding."""
+        return _db_tool(t.save_report)(title, markdown, finding_ids, scope=scope)
 
     return server

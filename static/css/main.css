@@ -209,3 +209,22 @@ button.btn { border: 0; cursor: pointer; font: inherit; font-weight: 600; }
   border-radius: 6px; padding: 6px 10px; font: inherit; font-size: 13px; }
 .stack input[type=search] { background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font: inherit; }
 .messages .msg-info { border-color: rgba(96, 165, 250, .45); }
+
+/* ---- Phase 5: reports ---- */
+.report-layout { grid-template-columns: minmax(0, 3fr) minmax(240px, 1fr); align-items: start; }
+.report-body { line-height: 1.65; }
+.report-body h1 { font-size: 22px; margin: 0 0 12px; }
+.report-body h2 { font-size: 17px; margin: 24px 0 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.report-body h3 { font-size: 15px; margin: 18px 0 6px; }
+.report-body h4, .report-body h5, .report-body h6 { font-size: 14px; margin: 14px 0 4px; color: var(--muted); }
+.report-body p, .report-body ul, .report-body ol { margin: 0 0 10px; }
+.report-body ul, .report-body ol { padding-left: 22px; }
+.report-body code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+.report-body pre { background: var(--panel-2); padding: 12px; border-radius: 8px; overflow-x: auto; }
+.report-body pre code { background: none; padding: 0; }
+.report-body blockquote { margin: 0 0 12px; padding: 8px 14px; border-left: 3px solid var(--warn); background: rgba(251, 191, 36, .06); }
+.report-body hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+.report-body a { color: var(--accent); }
+.report-body .table { margin-bottom: 12px; }
+.finding-links { list-style: none; padding: 0; margin: 0 0 8px; font-size: 13px; line-height: 2; }
+@media (max-width: 860px) { .report-layout { grid-template-columns: 1fr; } }

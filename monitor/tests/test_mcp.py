@@ -198,13 +198,14 @@ class MCPProtocolTests(TransactionTestCase):
         self.agent = make_agent()
         self.server = build_server()
 
-    def test_lists_five_tools_with_annotations(self):
+    def test_lists_six_tools_with_annotations(self):
         async def run():
             async with MCPClient(self.server) as client:
                 return (await client.list_tools()).tools
         tools = {t.name: t for t in asyncio.run(run())}
         self.assertEqual(set(tools), {'get_security_summary', 'get_alerts', 'get_finding',
-                                      'check_ip_reputation', 'update_finding_status'})
+                                      'check_ip_reputation', 'update_finding_status', 'save_report'})
+        self.assertFalse(tools['save_report'].annotations.destructive_hint)
         for name in ['get_security_summary', 'get_alerts', 'get_finding']:
             self.assertTrue(tools[name].annotations.read_only_hint, name)
         self.assertTrue(tools['check_ip_reputation'].annotations.open_world_hint)
