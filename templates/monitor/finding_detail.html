@@ -34,10 +34,52 @@
   </div>
 </section>
 
+{% if perms.monitor.change_finding or perms.monitor.confirm_attack %}
+<section class="grid-2 actions">
+  {% if perms.monitor.change_finding %}
+  <form class="card stack" method="post" action="{% url 'monitor:finding_update_status' finding.pk %}">
+    {% csrf_token %}
+    <div class="card-head"><h2>Update status</h2></div>
+    <label>New status
+      <select name="status">{% for v, l in status_form.fields.status.choices %}<option value="{{ v }}" {% if v == status_form.status.value or not status_form.is_bound and v == finding.status %}selected{% endif %}>{{ l }}</option>{% endfor %}</select>
+    </label>
+    {% if status_form.status.errors %}<div class="form-error" role="alert">{{ status_form.status.errors|join:" " }}</div>{% endif %}
+    <label>Explanation<textarea name="note" rows="3" maxlength="1000" required placeholder="Why is the status changing?">{{ status_form.note.value|default:'' }}</textarea></label>
+    {% if status_form.note.errors %}<div class="form-error" role="alert">An explanation is required.</div>{% endif %}
+    <p class="help">Choose <strong>False Positive</strong> to dismiss benign activity. This also withdraws any confirmation.</p>
+    <button class="btn" type="submit">Save status</button>
+  </form>
+  {% endif %}
+  {% if perms.monitor.confirm_attack %}
+  <form class="card stack" method="post" action="{% url 'monitor:finding_update_verdict' finding.pk %}">
+    {% csrf_token %}
+    <div class="card-head"><h2>Verdict</h2>{% include 'monitor/_verdict_badge.html' %}</div>
+    {% if finding.is_confirmed %}
+      <input type="hidden" name="verdict" value="suspected">
+      <p class="help">Withdraw the confirmation if new evidence shows the attack is not established.</p>
+    {% else %}
+      <input type="hidden" name="verdict" value="confirmed">
+      <p class="help">Confirm only when the evidence establishes that this activity was a real attack.</p>
+    {% endif %}
+    {% if verdict_form.verdict.errors %}<div class="form-error" role="alert">{{ verdict_form.verdict.errors|join:" " }}</div>{% endif %}
+    <label>Explanation<textarea name="note" rows="3" maxlength="1000" required placeholder="What evidence supports this verdict?">{{ verdict_form.note.value|default:'' }}</textarea></label>
+    {% if verdict_form.note.errors %}<div class="form-error" role="alert">An explanation is required.</div>{% endif %}
+    {% if finding.is_confirmed %}
+      <button class="btn btn-secondary" type="submit">Withdraw confirmation</button>
+    {% else %}
+      <button class="btn btn-danger" type="submit" {% if finding.status == 'false_positive' %}disabled title="Reopen the finding first"{% endif %}>Confirm attack</button>
+    {% endif %}
+  </form>
+  {% endif %}
+</section>
+{% endif %}
+
 <section class="card">
   <div class="card-head"><h2>Triggering network events</h2>
     {% if events_truncated %}<span class="muted">Showing first {{ events_shown }} of {{ finding.event_count }}</span>{% endif %}</div>
-  {% if events %}
+  {% if not can_see_events %}
+    <p class="muted">You don't have permission to view raw network events.</p>
+  {% elif events %}
   <div class="table-wrap">
   <table class="table">
     <thead><tr><th>Time (UTC)</th><th>Source</th><th>Destination</th><th>Protocol</th><th>Action</th><th class="num">Bytes</th></tr></thead>
@@ -60,7 +102,7 @@
   <div class="card-head"><h2>Audit trail</h2></div>
   {% if history %}
   <table class="table">
-    <thead><tr><th>When</th><th>Change</th><th>By</th><th>Note</th></tr></thead>
+    <thead><tr><th>When (UTC)</th><th>Change</th><th>By</th><th>Explanation</th></tr></thead>
     <tbody>
     {% for h in history %}
       <tr><td class="nowrap">{{ h.changed_at|date:"Y-m-d H:i" }}</td>

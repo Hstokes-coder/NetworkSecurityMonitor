@@ -171,14 +171,65 @@ classifies internal vs. external only by RFC 1918 ranges.
 **Open item flagged by Claude:** pages are still publicly accessible. Authentication must be added in Step 4,
 before any deployment, because findings reveal internal network details.
 
+### Step 4: Authentication, roles, web upload and finding actions
+
+**Request:** secure login and logout; authentication on every page; permission-based access to logs and
+findings; a CSV upload form with validation and size limits; automatic parsing and detection; status
+updates and confirm or false-positive actions; an audit trail with user, timestamp and explanation;
+filtering and search; the existing design kept.
+
+**Design decisions**
+
+| Decision | Rationale |
+|---|---|
+| `LoginRequiredMiddleware` (Django 5.1+) instead of decorating each view | Secure by default: a new page cannot be accidentally left public. Only the login view is exempt. |
+| **Three role groups** (Viewer, Analyst, Lead Analyst) defined in `monitor/roles.py` and synced by a `post_migrate` handler | One source of truth that stays reproducible on a fresh deployment database. A custom `confirm_attack` permission separates confirming an attack (Lead Analyst) from routine triage (Analyst). No role has delete permissions. |
+| `permission_required(..., raise_exception=True)` on every view | A signed-in user without permission gets a clear 403 page instead of a confusing redirect back to login. |
+| **Size limit enforced while the file streams in** (`SizeLimitedUploadHandler`, first in `FILE_UPLOAD_HANDLERS`) | Django's default handlers would write a large upload to a temporary file before any view code ran. The form and parser size checks remain as further layers. |
+| An "authorized or synthetic data" confirmation checkbox on the upload form | Reinforces the project's data-handling rule at the point of upload. |
+| **A required explanation** on every status and verdict change | Meets the audit-trail requirement (user, timestamp, explanation). Updates run under `select_for_update` inside a transaction, so two analysts cannot overwrite each other's change unnoticed. |
+| Separate POST-only endpoints for status and verdict | Each is protected by its own permission and CSRF, and GET returns 405. |
+| Raw events on a finding are gated by `view_networkevent` | "Restrict access to uploaded logs … based on user permissions" applies to the evidence as well. |
+| Logout is POST-only; sessions expire at browser close or after 8 hours; `next=` redirects to other sites are ignored | Standard Django protections, each verified by a test. |
+| Tests split from one 600-line `tests.py` into a `monitor/tests/` package | Split mechanically with Python's `ast` module, so existing tests moved without being retyped. The two page-test classes were rewritten to log in first. |
+
+**Also added:** a date-range filter ("active from / to") on the findings page, an uploader column on the logs
+page, the signed-in user and role with a logout button in the top bar, a sign-in page in the same dark
+theme, and a 403 page.
+
+**Testing: 100 tests, all passing on PostgreSQL** (38 new). New coverage:
+- Anonymous GET redirects to login on every page, and anonymous POSTs change nothing.
+- Login works with a valid password and is rejected with a bad one or an inactive account. An external
+  `next=` redirect is ignored. Logout via GET returns 405; logout via POST ends the session. CSRF is
+  enforced on finding updates, and the session cookie settings are checked.
+- Roles: each group's permissions; a user with no role gets 403 everywhere; a Viewer can read but gets 403
+  on upload, status and verdict; an Analyst cannot confirm; evidence is hidden without the event permission.
+- Uploads through the web form: a valid upload records the uploader and creates 5 findings; a partial upload
+  shows its rejected rows. Rejections covered: wrong extension, missing file, empty file, missing columns,
+  binary content, missing confirmation checkbox, oversized file (stopped while streaming) and duplicate
+  file. A `<script>` value in a CSV is rendered escaped.
+- Finding updates: a status change creates an audit record with user, old and new status and explanation,
+  shown on the page. Rejections covered: missing explanation, invalid status, unchanged status. A Lead
+  Analyst can confirm and then withdraw confirmation, both audited. A false positive withdraws
+  confirmation, and a false positive cannot be confirmed.
+
+**Live server check: skipped at the developer's request.** Claude proposed an end-to-end check using
+`curl` with two temporary users in the development database and cleanup that included a wildcard file
+delete (`rm -f $SP/*.jar`). The developer rejected the command, and the live check was dropped in favor of
+the 100 automated tests. Lesson recorded: avoid wildcard deletes and temporary accounts in the developer's
+database; use exact paths, or let the developer drive manual checks.
+
+**Known gaps:** no login rate limiting or lockout yet (must be addressed before public deployment). There is
+no self-service password reset, because email is not configured; administrators manage accounts in `/admin/`.
+
 ---
 
 ## Roadmap
 
 | Phase | Scope |
 |---|---|
-| 2 | ✅ Steps 1–3: models, CSV parsing, detection rules, findings UI. Step 4: web upload, status and verdict actions, authentication |
+| 2 | ✅ Models, CSV parsing, detection rules, findings UI, authentication and roles, web upload, status and verdict actions |
 | 3 | AbuseIPDB client with caching and rate-limit handling, IP reputation page |
 | 4 | MCP server: `get_alerts`, `list_findings`, `check_ip`, `update_finding_status` |
 | 5 | Agent Skill for security findings reports |
-| 6 | Production deployment (managed PostgreSQL, static files, secrets on the host) |
+| 6 | Production deployment (managed PostgreSQL, static files, secrets on the host, login rate limiting) |

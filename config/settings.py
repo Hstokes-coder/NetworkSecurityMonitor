@@ -65,6 +65,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # Every view requires login unless explicitly marked @login_not_required.
+    'django.contrib.auth.middleware.LoginRequiredMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
@@ -152,6 +154,27 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 # Upper bound for uploaded CSV log files (bytes). Default 5 MB.
 MAX_LOG_UPLOAD_SIZE = int(os.environ.get('MAX_LOG_UPLOAD_SIZE', str(5 * 1024 * 1024)))
+
+FILE_UPLOAD_HANDLERS = [
+    'monitor.uploads.SizeLimitedUploadHandler',  # aborts oversized files while streaming
+    'django.core.files.uploadhandler.MemoryFileUploadHandler',
+    'django.core.files.uploadhandler.TemporaryFileUploadHandler',
+]
+# Owner-only permissions on any temporary upload files.
+FILE_UPLOAD_PERMISSIONS = 0o600
+
+
+# ---------------------------------------------------------------------------
+# Authentication & sessions
+# ---------------------------------------------------------------------------
+
+LOGIN_URL = 'login'
+LOGIN_REDIRECT_URL = 'monitor:dashboard'
+LOGOUT_REDIRECT_URL = 'login'
+SESSION_COOKIE_AGE = int(os.environ.get('DJANGO_SESSION_COOKIE_AGE', str(8 * 60 * 60)))  # one work shift
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_HTTPONLY = True
 
 
 # ---------------------------------------------------------------------------

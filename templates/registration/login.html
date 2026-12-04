@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}Sign in{% endblock %}
+{% block body %}
+<main class="auth-wrap">
+  <div class="card auth-card">
+    <div class="brand auth-brand">{% include 'partials/shield.svg' %}<span>NetSec Monitor</span></div>
+    <h1>Sign in</h1>
+    <p class="muted">Authorized personnel only. Activity is logged.</p>
+    {% if form.non_field_errors %}
+      <div class="form-error" role="alert">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>
+    {% endif %}
+    {% if next and user.is_authenticated %}
+      <div class="form-error" role="alert">Your account does not have access to that page.</div>
+    {% endif %}
+    <form method="post" action="{% url 'login' %}" class="stack">
+      {% csrf_token %}
+      <label>Username<input type="text" name="username" autocomplete="username" required autofocus value="{{ form.username.value|default:'' }}"></label>
+      <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+      <input type="hidden" name="next" value="{{ next }}">
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+  </div>
+</main>
+{% endblock %}

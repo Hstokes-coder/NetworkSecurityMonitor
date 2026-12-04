@@ -16,8 +16,11 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | CSV network log parsing with row-level validation (`import_logs` command) | ✅ Phase 2 |
 | Rule-based detection: port scan, brute force, sensitive ports, large transfers | ✅ Phase 2 |
 | Security findings with risk levels, suspicious/confirmed verdicts, and an audit trail | ✅ Phase 2 |
-| Findings list (filters, pagination) and detail page with triggering events | ✅ Phase 2 |
-| Web upload form, status updates in the UI, login requirement | ⏳ Phase 2 Step 4 |
+| Findings list (search, risk/status/verdict/rule/date filters, pagination) and detail page with evidence | ✅ Phase 2 |
+| Login and logout; every page requires authentication | ✅ Phase 2 Step 4 |
+| Role-based access: Viewer, Analyst, Lead Analyst | ✅ Phase 2 Step 4 |
+| Web CSV upload with validation and a size limit enforced while streaming | ✅ Phase 2 Step 4 |
+| Status and verdict updates in the UI with a required explanation (audit trail) | ✅ Phase 2 Step 4 |
 | AbuseIPDB IP reputation checks | ⏳ Phase 3 |
 | MCP server (retrieve alerts, review findings, check IPs, update finding status) | ⏳ Phase 4 |
 | Agent Skill for security findings reports | ⏳ Phase 5 |
@@ -39,8 +42,12 @@ network_security_monitor/
 │   ├── models.py         # LogUpload, NetworkEvent, Finding, FindingStatusChange
 │   ├── parsers.py        # CSV validation and import
 │   ├── detection.py      # Detection rules
+│   ├── roles.py          # Role groups and their permissions
+│   ├── forms.py          # Upload, status, and verdict forms
+│   ├── uploads.py        # Upload handler enforcing the size limit while streaming
+│   ├── tests/            # Test suite, one module per area
 │   └── management/commands/  # import_logs, run_detection
-├── templates/            # base.html layout + monitor/ page templates
+├── templates/            # base.html layout, registration/login.html, 403.html, monitor/ pages
 ├── static/css/main.css   # Dashboard theme
 ├── sample_data/          # Synthetic lab CSV logs and the seeded generator script
 ├── docs/                 # Development log and documentation
@@ -83,7 +90,16 @@ network_security_monitor/
    ```
    Open http://127.0.0.1:8000/.
 
-5. **Load the synthetic lab data** (optional)
+5. **Create an administrator account.** Run this in a regular Terminal window, because it prompts
+   for a password:
+   ```bash
+   python manage.py createsuperuser
+   ```
+   Sign in at http://127.0.0.1:8000/accounts/login/. To add other users, use the admin site
+   (`/admin/`) and add each one to a role group (see [Roles and Permissions](#roles-and-permissions)).
+
+6. **Load the synthetic lab data** (optional). Upload `sample_data/lab_network_logs.csv` on the
+   **Network Logs → Upload CSV** page, or from the command line:
    ```bash
    python manage.py import_logs sample_data/lab_network_logs.csv sample_data/lab_network_logs_with_errors.csv
    ```
@@ -101,6 +117,25 @@ network_security_monitor/
 | `ABUSEIPDB_API_KEY` | AbuseIPDB API key (Phase 3) | empty |
 | `ABUSEIPDB_MAX_AGE_DAYS` | Report lookback window | `90` |
 
+## Roles and Permissions
+
+Every page requires login, enforced by Django's `LoginRequiredMiddleware`, so new pages are protected
+by default. Each page also checks a model permission. Groups are created automatically after
+`migrate` from `monitor/roles.py`.
+
+| Role | Dashboard, logs, findings, evidence | Upload logs | Change status (incl. False Positive) | Confirm attack |
+|---|:-:|:-:|:-:|:-:|
+| **Viewer** | ✅ | — | — | — |
+| **Analyst** | ✅ | ✅ | ✅ | — |
+| **Lead Analyst** | ✅ | ✅ | ✅ | ✅ |
+
+- A signed-in user with no role gets a 403 page asking them to request access. No role can delete records.
+- Raw network events on a finding are shown only with the `view_networkevent` permission.
+- Every status or verdict change requires a written explanation. It is stored in the audit trail with
+  the user and a timestamp, and shown on the finding's page.
+- Logout is POST-only, protected by CSRF. Sessions expire when the browser closes or after 8 hours.
+- Login redirects only to pages on this site (`next=` values pointing to other domains are ignored).
+
 ## CSV Log Format
 
 | Column | Required | Rules |
@@ -115,6 +150,11 @@ network_security_monitor/
 
 Files must be UTF-8 `.csv` files of 5 MB or less (`MAX_LOG_UPLOAD_SIZE`). Invalid rows are skipped and reported with
 their line number; valid rows are still imported. Re-importing an identical file is rejected.
+
+The upload form also requires the uploader to confirm that the file comes from an authorized lab
+environment or contains synthetic data. The size limit is enforced by a custom upload handler while the
+request streams in: an oversized file is discarded instead of being written to a temporary file. In
+production, also set a body-size limit on the reverse proxy.
 
 ## Detection Logic
 
@@ -173,14 +213,23 @@ False Positive) tracks the workflow; the verdict tracks what the activity actual
   RFC 1918 (10.10.0.0/24) and RFC 5737 documentation addresses.
 - **Uploaded CSV files are not stored.** They are validated, parsed into the database, and discarded.
   Values from the CSV are HTML-escaped wherever they are displayed.
-- ⚠️ **Pages do not require login yet.** Authentication is added in Phase 2 Step 4, before any deployment.
+- **Authentication and role-based authorization** on every page (see [Roles and Permissions](#roles-and-permissions)).
+- **Known gap:** there is no login rate limiting or account lockout yet. It should be added before
+  public deployment (Phase 6).
 
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **62/62 passing** (Phase 2 Step 3), covering
-settings security, models and the audit trail, CSV parsing, every detection rule (including false-positive
-cases), and the pages.
+`test_network_security_monitor` database. Current status: **100/100 passing** (Phase 2 Step 4).
+
+| Module | Covers |
+|---|---|
+| `test_settings.py` | DEBUG off by default, no hardcoded secret key, refusal to start without a key |
+| `test_models.py` | Constraints, severity ordering, the status and verdict audit trail |
+| `test_parsers.py` | File-level and row-level CSV validation |
+| `test_detection.py` | Every detection rule, including false-positive scenarios |
+| `test_views.py` | Dashboard data, findings filters (including dates), detail page evidence |
+| `test_auth.py` | Login and logout, anonymous redirects, CSRF, roles and 403s, web upload validation, status and verdict changes |
 
 ```bash
 python manage.py test

@@ -128,6 +128,7 @@ class Finding(models.Model):
     class Meta:
         ordering = ['-risk_level', '-created_at']
         indexes = [models.Index(fields=['status', 'risk_level'])]
+        permissions = [('confirm_attack', 'Can confirm a finding as an attack')]
         constraints = [
             # A detection rule fires at most once per source IP per upload.
             models.UniqueConstraint(fields=['rule', 'source_ip', 'upload'], name='unique_finding_per_rule_source_upload',

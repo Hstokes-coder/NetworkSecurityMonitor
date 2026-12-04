@@ -27,6 +27,8 @@
     <select name="rule"><option value="">All</option>
       {% for v, l in rule_choices %}<option value="{{ v }}" {% if filters.rule == v %}selected{% endif %}>{{ l }}</option>{% endfor %}
     </select></label>
+  <label>Active from <input type="date" name="date_from" value="{{ filters.date_from|date:'Y-m-d' }}"></label>
+  <label>Active to <input type="date" name="date_to" value="{{ filters.date_to|date:'Y-m-d' }}"></label>
   <div class="filter-actions"><button class="btn" type="submit">Filter</button> <a class="link" href="{% url 'monitor:findings' %}">Reset</a></div>
 </form>
 

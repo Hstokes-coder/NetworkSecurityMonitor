@@ -37,7 +37,7 @@
       <div class="empty">
         <p><strong>No open findings.</strong></p>
         <p>Import a CSV network log to begin analysis.</p>
-        <a class="btn" href="{% url 'monitor:logs' %}">Network logs</a>
+        {% if perms.monitor.add_logupload %}<a class="btn" href="{% url 'monitor:upload_logs' %}">Upload logs</a>{% endif %}
       </div>
     {% endif %}
   </div>
@@ -55,6 +55,7 @@
   </div>
 </section>
 
+{% if recent_uploads is not None %}
 <section class="card">
   <div class="card-head">
     <h2>Recent Log Uploads</h2>
@@ -75,4 +76,5 @@
     <p class="muted">No logs imported yet.</p>
   {% endif %}
 </section>
+{% endif %}
 {% endblock %}

@@ -3,15 +3,17 @@
 {% block heading %}Network Logs{% endblock %}
 
 {% block content %}
-<p class="notice">Import CSV network logs from authorized lab environments only. The web upload form arrives in the next step;
-for now use <code>python manage.py import_logs &lt;file.csv&gt;</code>. Detection rules run automatically after each import.</p>
+<div class="page-actions">
+  <p class="notice">CSV network logs from authorized lab environments only. Detection rules run automatically after each import.</p>
+  {% if perms.monitor.add_logupload %}<a class="btn" href="{% url 'monitor:upload_logs' %}">Upload CSV</a>{% endif %}
+</div>
 
 <div class="card">
   <div class="card-head"><h2>{{ page.paginator.count }} upload{{ page.paginator.count|pluralize }}</h2></div>
   {% if page.object_list %}
   <div class="table-wrap">
   <table class="table">
-    <thead><tr><th>File</th><th>Uploaded (UTC)</th><th>Status</th><th class="num">Rows</th><th class="num">Imported</th><th class="num">Rejected</th><th class="num">Findings</th></tr></thead>
+    <thead><tr><th>File</th><th>Uploaded (UTC)</th><th>By</th><th>Status</th><th class="num">Rows</th><th class="num">Imported</th><th class="num">Rejected</th><th class="num">Findings</th></tr></thead>
     <tbody>
     {% for u in page.object_list %}
       <tr>
@@ -21,6 +23,7 @@ for now use <code>python manage.py import_logs &lt;file.csv&gt;</code>. Detectio
             {% if u.rejected_rows > u.errors|length %}<p class="muted">Showing first {{ u.errors|length }}.</p>{% endif %}</details>{% endif %}
         </td>
         <td class="nowrap">{{ u.uploaded_at|date:"Y-m-d H:i" }}</td>
+        <td>{{ u.uploaded_by|default:"command line" }}</td>
         <td><span class="pill pill-{{ u.status }}">{{ u.get_status_display }}</span></td>
         <td class="num">{{ u.total_rows }}</td><td class="num">{{ u.imported_rows }}</td>
         <td class="num">{{ u.rejected_rows }}</td><td class="num">{{ u.finding_count }}</td>
@@ -31,7 +34,7 @@ for now use <code>python manage.py import_logs &lt;file.csv&gt;</code>. Detectio
   </div>
   {% include 'monitor/_pagination.html' %}
   {% else %}
-    <div class="empty"><p><strong>No logs imported yet.</strong></p><p>Try <code>python manage.py import_logs sample_data/lab_network_logs.csv</code></p></div>
+    <div class="empty"><p><strong>No logs imported yet.</strong></p>{% if perms.monitor.add_logupload %}<a class="btn" href="{% url 'monitor:upload_logs' %}">Upload a CSV log</a>{% endif %}</div>
   {% endif %}
 </div>
 {% endblock %}

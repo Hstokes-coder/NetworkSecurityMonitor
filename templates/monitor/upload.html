@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+{% block title %}Upload Logs{% endblock %}
+{% block heading %}Upload Network Logs{% endblock %}
+
+{% block content %}
+<p><a class="link" href="{% url 'monitor:logs' %}">← Network logs</a></p>
+<section class="grid-2">
+  <div class="card">
+    <div class="card-head"><h2>Upload a CSV file</h2></div>
+    <form method="post" enctype="multipart/form-data" class="stack" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="form-error" role="alert">{{ form.non_field_errors|join:" " }}</div>{% endif %}
+      <label>{{ form.file.label }}
+        {{ form.file }}
+        <span class="help">.csv only · UTF-8 · maximum {{ max_mb|floatformat:0 }} MB</span>
+      </label>
+      {% if form.file.errors %}<div class="form-error" role="alert">{{ form.file.errors|join:" " }}</div>{% endif %}
+      <label class="checkbox">{{ form.authorized }} <span>{{ form.authorized.label }}</span></label>
+      {% if form.authorized.errors %}<div class="form-error" role="alert">This confirmation is required.</div>{% endif %}
+      <button class="btn" type="submit">Upload and analyze</button>
+    </form>
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Expected format</h2></div>
+    <p class="muted">Header row required. Column order and capitalization don't matter.</p>
+    <ul class="spec">
+      <li><code>timestamp</code> ISO 8601, e.g. <code>2026-12-01T14:03:22Z</code></li>
+      <li><code>src_ip</code>, <code>dst_ip</code> IPv4 or IPv6</li>
+      <li><code>dst_port</code> 0–65535</li>
+      <li><code>protocol</code> TCP, UDP, ICMP, OTHER</li>
+      <li><code>action</code> ALLOW, DENY, DROP (or ACCEPT, REJECT, BLOCK…)</li>
+      <li class="muted">Optional: <code>src_port</code>, <code>bytes_sent</code></li>
+    </ul>
+    <p class="muted">Invalid rows are skipped and listed with line numbers. Detection rules run automatically after import.</p>
+  </div>
+</section>
+{% endblock %}
