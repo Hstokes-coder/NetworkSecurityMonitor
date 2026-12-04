@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: critical-high-for-instructor
+expected_outcome: |
+  A report scoped to Critical and High findings active on or after 2026-12-01 (4 in the synthetic data), excluding the Medium internal Telnet finding; scope stated in the Scope section and save_report scope field; validated and saved; nothing modified.

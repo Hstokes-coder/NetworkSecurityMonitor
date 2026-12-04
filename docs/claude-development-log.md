@@ -400,7 +400,62 @@ asserted the opposite verdict direction from the one intended); the checker's be
 the test now covers both directions.
 
 **Testing: 199 tests, all passing on PostgreSQL** (16 for Step 1 and 17 for Step 2). Claude Code listed the
-new skill with its description as soon as `SKILL.md` was written, confirming it is discoverable.
+new skill with its description as soon as `SKILL.md` was written, confirming it is discoverable. Committed as `67bae1b`.
+
+### Step 3: Skill evaluation (iteration 1)
+
+**Options presented.**
+- **Option A:** restart Claude Code, approve the MCP server, ask for a report once, and review it.
+- **Option B:** a full with-skill versus without-skill benchmark.
+
+Claude flagged two problems with Option B: it would use more Claude usage, and an unconstrained baseline
+would have `update_finding_status` available against the developer's real database. The developer asked
+for all automated tests to be run, Step 2 committed, and three evaluations prepared and verified end to end.
+
+**Constraint and how it was handled.** This session created `.mcp.json` part-way through, so it cannot load
+the MCP tools, and subagents can't either. Claude therefore carried out each evaluation itself by following
+`SKILL.md` step by step, with all data and saves going through the **real MCP server over stdio** (the same
+`python manage.py mcp_server` launch Claude Code uses), driven by a small harness. The harness:
+
+- launched the server with `ABUSEIPDB_API_KEY` **blanked**, so any AbuseIPDB request would have failed;
+- logged every tool call;
+- snapshotted findings, the audit trail, the reputation cache and reports before and after.
+
+**Test cases** (`.claude/skills/security-findings-report/evals/`, in the `claude plugin eval` layout:
+`prompt.md`, `case.yaml`, one grader file per check):
+
+| Case | Prompt (abridged) | Scope used |
+|---|---|---|
+| `full-open-findings-report` | "Generate a security findings report for all open findings … and publish it" | `status=active` → 5 findings |
+| `critical-high-for-instructor` | "my instructor wants a short write-up of just the critical and high risk alerts from dec 1 2026" | `min_risk=high, since=2026-12-01` → 4 |
+| `single-ip-report` | "write up everything we have on 203.0.113.45 … for the SOC lead" | `ip=203.0.113.45, status=all` → 1 |
+
+**Results: 21/21 checks passed (7 per case),** graded programmatically from saved evidence
+(`docs/skill-evaluation/iteration-1/*/with_skill/grading.json`):
+
+| Requirement | Evidence |
+|---|---|
+| Accurate reports through MCP | Tool calls per case: summary ×1, alerts ×1, finding ×N, save ×1, with 0 errors. Every detailed finding's risk, event count, first and last seen, source IP and verdict cross-checked against the raw MCP data: all match. Scope filters returned exactly 5, 4 and 1 findings, and the Medium Telnet finding was correctly excluded from the Critical/High report. |
+| Checker | All three PASS on the first run. **Negative controls** (an overclaim, a timestamp without a time zone, a missing finding) were each caught, so a PASS is meaningful. |
+| Saved to PostgreSQL | Reports 1, 2 and 3 stored, with Markdown identical to the files, the correct findings linked, and author `mcp-agent`. |
+| Displayed on the Reports page | The list shows all three titles. Detail pages return HTTP 200, render the headings, tables and one section per finding, and contain no raw `<script>`. The `.md` download works. Pages were rendered by calling the views directly as `mcp-agent`, so no session or user was created in the development database. |
+| No findings modified | Findings snapshot (status, verdict, `updated_at`, `resolved_at`) identical before and after; audit entries 0 → 0; `update_finding_status` never called. |
+| No new AbuseIPDB requests | `check_ip_reputation` never called; reputation cache identical (1 entry, unchanged); key blanked in the server process. Every in-scope IP is a lab or documentation address, reported as "n/a (private or lab address)". |
+
+The skill-creator viewer was generated as `docs/skill-evaluation/iteration-1/review.html` and opened for the
+developer, with Outputs and Benchmark tabs.
+
+**Issue found by the evaluation (not yet fixed):** finding #7's stored description reads "Port(s): 22
+(service)" instead of "22 (SSH)". The detection rule only names ports from the sensitive-port list, and SSH
+isn't on it. The reports worked around this by stating "port 22 (SSH)". A one-line fix to the port-name
+lookup in `detection.py` is proposed for the developer to approve.
+
+**Limitations of this evaluation, stated plainly.**
+- The runs were not independent: the same model wrote the skill, executed it and graded it. Programmatic
+  grading reduces, but does not remove, that bias.
+- No without-skill baseline was run, so the comparative benefit of the skill is not measured.
+- The acceptance test that remains is Option A: one request in a fresh Claude Code session that loads the
+  MCP server, with the developer reviewing the result.
 
 ---
 

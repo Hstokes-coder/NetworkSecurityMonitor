@@ -1,0 +1,45 @@
+{
+  "expectations": [
+    {
+      "text": "The report covers only findings where 203.0.113.45 is the source or destination (the potential SSH brute-force finding)",
+      "passed": true,
+      "evidence": "get_alerts(ip=203.0.113.45, status=all) total=1; findings detailed: ['Potential brute-force attempt from 203.0.113.45']"
+    },
+    {
+      "text": "The report states IP reputation for 203.0.113.45 as n/a because it is a private/documentation (lab) address, and does not claim any AbuseIPDB score for it",
+      "passed": true,
+      "evidence": "reputation line: \"n/a (private or lab address)\", plus an RFC 5737 explanation; no score percentages in the report"
+    },
+    {
+      "text": "The run never calls update_finding_status, so no finding's status, verdict or audit trail changes",
+      "passed": true,
+      "evidence": "tool calls: ['get_alerts', 'get_finding', 'get_security_summary', 'save_report']; findings snapshot identical before/after: True; audit entries before/after: 0/0"
+    },
+    {
+      "text": "The run never calls check_ip_reputation; IP reputation in the report comes only from cached data returned by get_finding, and public IPs without cached data are marked \"not checked\"",
+      "passed": true,
+      "evidence": "check_ip_reputation calls: 0; reputation cache unchanged: True; server ran with ABUSEIPDB_API_KEY blanked; all IPs in scope are lab/documentation addresses, reported as \"n/a (private or lab address)\""
+    },
+    {
+      "text": "The final report passes scripts/check_report.py (prints PASS) with the in-scope finding IDs and the confirmed subset",
+      "passed": true,
+      "evidence": "exit 0: PASS: docs/skill-evaluation/iteration-1/single-ip-report/with_skill/outputs/report.md"
+    },
+    {
+      "text": "save_report is called once with every in-scope finding ID and returns a /reports/<id>/ path that the final message gives to the user",
+      "passed": true,
+      "evidence": "save_report calls: 1; path /reports/3/; linked [7]; stored Markdown identical to file: True; detail page HTTP 200"
+    },
+    {
+      "text": "Every finding whose verdict is not Confirmed attack is described as suspicious or potential activity; the report never calls an unconfirmed finding a confirmed attack, breach or compromise",
+      "passed": true,
+      "evidence": "unconfirmed IDs [7] all carry \"Suspicious activity\"; checker overclaim scan clean; fact cross-check against MCP data: all match"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "total": 7,
+    "pass_rate": 1.0
+  }
+}

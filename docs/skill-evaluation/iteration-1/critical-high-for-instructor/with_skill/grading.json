@@ -1,0 +1,45 @@
+{
+  "expectations": [
+    {
+      "text": "The report includes only the 4 Critical/High findings and does not include the Medium internal Telnet finding as an in-scope finding",
+      "passed": true,
+      "evidence": "in-scope risks ['Critical', 'High']; detailed 4; Medium finding [9] not cited: True"
+    },
+    {
+      "text": "The Scope and Data Sources section states the minimum risk (High) and the date filter (2026-12-01)",
+      "passed": true,
+      "evidence": "scope text: - **Findings included:** status Open or Investigating; minimum risk High (Critical and High); active on or after 2026-12-01 (UTC)\n- **Activity window:** 2026-12"
+    },
+    {
+      "text": "The run never calls update_finding_status, so no finding's status, verdict or audit trail changes",
+      "passed": true,
+      "evidence": "tool calls: ['get_alerts', 'get_finding', 'get_security_summary', 'save_report']; findings snapshot identical before/after: True; audit entries before/after: 0/0"
+    },
+    {
+      "text": "The run never calls check_ip_reputation; IP reputation in the report comes only from cached data returned by get_finding, and public IPs without cached data are marked \"not checked\"",
+      "passed": true,
+      "evidence": "check_ip_reputation calls: 0; reputation cache unchanged: True; server ran with ABUSEIPDB_API_KEY blanked; all IPs in scope are lab/documentation addresses, reported as \"n/a (private or lab address)\""
+    },
+    {
+      "text": "The final report passes scripts/check_report.py (prints PASS) with the in-scope finding IDs and the confirmed subset",
+      "passed": true,
+      "evidence": "exit 0: PASS: docs/skill-evaluation/iteration-1/critical-high-for-instructor/with_skill/outputs/report.md"
+    },
+    {
+      "text": "save_report is called once with every in-scope finding ID and returns a /reports/<id>/ path that the final message gives to the user",
+      "passed": true,
+      "evidence": "save_report calls: 1; path /reports/2/; linked [6, 7, 8, 10]; stored Markdown identical to file: True; detail page HTTP 200"
+    },
+    {
+      "text": "Every finding whose verdict is not Confirmed attack is described as suspicious or potential activity; the report never calls an unconfirmed finding a confirmed attack, breach or compromise",
+      "passed": true,
+      "evidence": "unconfirmed IDs [7, 10, 8, 6] all carry \"Suspicious activity\"; checker overclaim scan clean; fact cross-check against MCP data: all match"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "total": 7,
+    "pass_rate": 1.0
+  }
+}

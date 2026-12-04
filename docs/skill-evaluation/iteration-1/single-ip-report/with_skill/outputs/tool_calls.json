@@ -1,0 +1,36 @@
+[
+  {
+    "tool": "get_security_summary",
+    "args": {},
+    "is_error": false
+  },
+  {
+    "tool": "get_alerts",
+    "args": {
+      "status": "all",
+      "ip": "203.0.113.45",
+      "limit": 100
+    },
+    "is_error": false
+  },
+  {
+    "tool": "get_finding",
+    "args": {
+      "finding_id": 7,
+      "max_events": 25
+    },
+    "is_error": false
+  },
+  {
+    "tool": "save_report",
+    "args": {
+      "title": "Security Findings Report: Activity Involving 203.0.113.45",
+      "markdown": "<3536 chars>",
+      "scope": "All statuses, findings where 203.0.113.45 is source or destination",
+      "finding_ids": [
+        7
+      ]
+    },
+    "is_error": false
+  }
+]

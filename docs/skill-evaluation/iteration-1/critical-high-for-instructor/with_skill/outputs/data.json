@@ -1,0 +1,762 @@
+{
+  "summary": {
+    "events_ingested": 386,
+    "log_uploads": 2,
+    "last_upload_at": "2026-12-04T04:37:02.664262Z",
+    "open_findings": 5,
+    "open_by_risk": {
+      "Critical": 1,
+      "High": 3,
+      "Medium": 1,
+      "Low": 0
+    },
+    "findings_by_status": {
+      "Open": 5,
+      "Investigating": 0,
+      "Resolved": 0,
+      "False Positive": 0
+    },
+    "confirmed_attacks": 0
+  },
+  "alerts": {
+    "total_matching": 4,
+    "returned": 4,
+    "truncated": false,
+    "alerts": [
+      {
+        "id": 7,
+        "title": "Potential brute-force attempt from 203.0.113.45",
+        "risk": "Critical",
+        "status": "Open",
+        "verdict": "Suspicious activity",
+        "rule": "Repeated Denied Connections",
+        "source_ip": "203.0.113.45",
+        "destination_ip": "10.10.0.5",
+        "event_count": 35,
+        "first_seen": "2026-12-01T12:00:12Z",
+        "last_seen": "2026-12-01T12:08:28Z",
+        "source_abuse_score": null
+      },
+      {
+        "id": 10,
+        "title": "Unusually large data transfer from 10.10.0.15",
+        "risk": "High",
+        "status": "Open",
+        "verdict": "Suspicious activity",
+        "rule": "Large Data Transfer",
+        "source_ip": "10.10.0.15",
+        "destination_ip": "203.0.113.200",
+        "event_count": 5,
+        "first_seen": "2026-12-01T15:00:00Z",
+        "last_seen": "2026-12-01T15:12:00Z",
+        "source_abuse_score": null
+      },
+      {
+        "id": 8,
+        "title": "Allowed access to sensitive service from external host 192.0.2.77",
+        "risk": "High",
+        "status": "Open",
+        "verdict": "Suspicious activity",
+        "rule": "Sensitive Port Access",
+        "source_ip": "192.0.2.77",
+        "destination_ip": "10.10.0.12",
+        "event_count": 3,
+        "first_seen": "2026-12-01T13:30:00Z",
+        "last_seen": "2026-12-01T13:44:00Z",
+        "source_abuse_score": null
+      },
+      {
+        "id": 6,
+        "title": "Possible port scan from 198.51.100.66",
+        "risk": "High",
+        "status": "Open",
+        "verdict": "Suspicious activity",
+        "rule": "Port Scan",
+        "source_ip": "198.51.100.66",
+        "destination_ip": "10.10.0.5",
+        "event_count": 40,
+        "first_seen": "2026-12-01T10:15:03Z",
+        "last_seen": "2026-12-01T10:16:43Z",
+        "source_abuse_score": null
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": 7,
+      "title": "Potential brute-force attempt from 203.0.113.45",
+      "risk": "Critical",
+      "status": "Open",
+      "verdict": "Suspicious activity",
+      "rule": "Repeated Denied Connections",
+      "source_ip": "203.0.113.45",
+      "destination_ip": "10.10.0.5",
+      "event_count": 35,
+      "first_seen": "2026-12-01T12:00:12Z",
+      "last_seen": "2026-12-01T12:08:28Z",
+      "source_abuse_score": null,
+      "description": "203.0.113.45 made up to 35 denied or dropped connection attempts to the same service within 10 minutes (threshold: 20). Port(s): 22 (service). Target(s): 10.10.0.5. The firewall blocked these attempts; the log does not show whether any credentials were tried or whether any attempt succeeded. Risk is Critical because the targeted service provides remote administrative access.\n\nThis is an automated detection of suspicious activity, not a confirmed attack. An analyst should review the linked events before confirming or dismissing it.",
+      "analyst_notes": "",
+      "log_file": "lab_network_logs.csv",
+      "created_at": "2026-12-04T04:37:02.644522Z",
+      "resolved_at": null,
+      "events": [
+        {
+          "timestamp": "2026-12-01T12:00:12Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 52969,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:00:21Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 53595,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:00:44Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 65019,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:01:08Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 60550,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:01:17Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 50914,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:01:33Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 57939,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:01:46Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 60131,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:02:10Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 63370,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:02:18Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 57135,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:02:27Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 61978,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:02:43Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 58595,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:02:54Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 50277,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:03:07Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 49531,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:03:14Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 65087,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:03:34Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 54200,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:03:51Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 60524,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:04:07Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 53715,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:04:27Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 56183,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:04:52Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 56295,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:05:17Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 49620,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:05:34Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 58994,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:05:49Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 55281,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:05:57Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 64406,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:06:06Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 61252,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T12:06:14Z",
+          "src_ip": "203.0.113.45",
+          "src_port": 58889,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 22,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        }
+      ],
+      "events_truncated": true,
+      "history": [],
+      "reputations": []
+    },
+    {
+      "id": 10,
+      "title": "Unusually large data transfer from 10.10.0.15",
+      "risk": "High",
+      "status": "Open",
+      "verdict": "Suspicious activity",
+      "rule": "Large Data Transfer",
+      "source_ip": "10.10.0.15",
+      "destination_ip": "203.0.113.200",
+      "event_count": 5,
+      "first_seen": "2026-12-01T15:00:00Z",
+      "last_seen": "2026-12-01T15:12:00Z",
+      "source_abuse_score": null,
+      "description": "10.10.0.15 sent up to 765.7 MB to a single destination within 60 minutes (threshold: 500.0 MB). Destination(s): 203.0.113.200. Large outbound transfers can indicate data exfiltration, but are also caused by backups and software updates.\n\nThis is an automated detection of suspicious activity, not a confirmed attack. An analyst should review the linked events before confirming or dismissing it.",
+      "analyst_notes": "",
+      "log_file": "lab_network_logs.csv",
+      "created_at": "2026-12-04T04:37:02.651966Z",
+      "resolved_at": null,
+      "events": [
+        {
+          "timestamp": "2026-12-01T15:00:00Z",
+          "src_ip": "10.10.0.15",
+          "src_port": 49924,
+          "dst_ip": "203.0.113.200",
+          "dst_port": 443,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 151507733
+        },
+        {
+          "timestamp": "2026-12-01T15:03:00Z",
+          "src_ip": "10.10.0.15",
+          "src_port": 52142,
+          "dst_ip": "203.0.113.200",
+          "dst_port": 443,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 153905145
+        },
+        {
+          "timestamp": "2026-12-01T15:06:00Z",
+          "src_ip": "10.10.0.15",
+          "src_port": 63608,
+          "dst_ip": "203.0.113.200",
+          "dst_port": 443,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 152019412
+        },
+        {
+          "timestamp": "2026-12-01T15:09:00Z",
+          "src_ip": "10.10.0.15",
+          "src_port": 54285,
+          "dst_ip": "203.0.113.200",
+          "dst_port": 443,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 154369896
+        },
+        {
+          "timestamp": "2026-12-01T15:12:00Z",
+          "src_ip": "10.10.0.15",
+          "src_port": 62272,
+          "dst_ip": "203.0.113.200",
+          "dst_port": 443,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 153863516
+        }
+      ],
+      "events_truncated": false,
+      "history": [],
+      "reputations": []
+    },
+    {
+      "id": 8,
+      "title": "Allowed access to sensitive service from external host 192.0.2.77",
+      "risk": "High",
+      "status": "Open",
+      "verdict": "Suspicious activity",
+      "rule": "Sensitive Port Access",
+      "source_ip": "192.0.2.77",
+      "destination_ip": "10.10.0.12",
+      "event_count": 3,
+      "first_seen": "2026-12-01T13:30:00Z",
+      "last_seen": "2026-12-01T13:44:00Z",
+      "source_abuse_score": null,
+      "description": "3 allowed connection(s) from 192.0.2.77 to RDP (3389) on 10.10.0.12. The source is outside the internal lab networks, so a sensitive service is reachable from outside. Verify that this access is expected and authorized.\n\nThis is an automated detection of suspicious activity, not a confirmed attack. An analyst should review the linked events before confirming or dismissing it.",
+      "analyst_notes": "",
+      "log_file": "lab_network_logs.csv",
+      "created_at": "2026-12-04T04:37:02.647557Z",
+      "resolved_at": null,
+      "events": [
+        {
+          "timestamp": "2026-12-01T13:30:00Z",
+          "src_ip": "192.0.2.77",
+          "src_port": 58577,
+          "dst_ip": "10.10.0.12",
+          "dst_port": 3389,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 6947
+        },
+        {
+          "timestamp": "2026-12-01T13:37:00Z",
+          "src_ip": "192.0.2.77",
+          "src_port": 61741,
+          "dst_ip": "10.10.0.12",
+          "dst_port": 3389,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 31121
+        },
+        {
+          "timestamp": "2026-12-01T13:44:00Z",
+          "src_ip": "192.0.2.77",
+          "src_port": 49606,
+          "dst_ip": "10.10.0.12",
+          "dst_port": 3389,
+          "protocol": "TCP",
+          "action": "ALLOW",
+          "bytes_sent": 41369
+        }
+      ],
+      "events_truncated": false,
+      "history": [],
+      "reputations": []
+    },
+    {
+      "id": 6,
+      "title": "Possible port scan from 198.51.100.66",
+      "risk": "High",
+      "status": "Open",
+      "verdict": "Suspicious activity",
+      "rule": "Port Scan",
+      "source_ip": "198.51.100.66",
+      "destination_ip": "10.10.0.5",
+      "event_count": 40,
+      "first_seen": "2026-12-01T10:15:03Z",
+      "last_seen": "2026-12-01T10:16:43Z",
+      "source_abuse_score": null,
+      "description": "198.51.100.66 connected to up to 40 distinct ports on a single host within 5 minutes (threshold: 20). Target(s): 10.10.0.5. 40 of 40 connection attempts were denied or dropped. This pattern is consistent with reconnaissance.\n\nThis is an automated detection of suspicious activity, not a confirmed attack. An analyst should review the linked events before confirming or dismissing it.",
+      "analyst_notes": "",
+      "log_file": "lab_network_logs.csv",
+      "created_at": "2026-12-04T04:37:02.639512Z",
+      "resolved_at": null,
+      "events": [
+        {
+          "timestamp": "2026-12-01T10:15:03Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 57695,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 238,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:05Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 50859,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 794,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:06Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 63181,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 429,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:10Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 50634,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 167,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:14Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 49979,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 706,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:16Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 61175,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 793,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:18Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 59209,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 26,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:20Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 49933,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 756,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:24Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 61817,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 1002,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:28Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 50696,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 663,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:31Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 50147,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 628,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:35Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 63886,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 924,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:37Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 59355,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 488,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:41Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 49629,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 664,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:44Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 54844,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 266,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:48Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 61886,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 48,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:49Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 63534,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 116,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:52Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 64268,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 672,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:55Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 52997,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 646,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:15:58Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 64156,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 734,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:16:00Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 62988,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 490,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:16:03Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 52349,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 665,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:16:07Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 57863,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 597,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:16:11Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 49265,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 174,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        },
+        {
+          "timestamp": "2026-12-01T10:16:12Z",
+          "src_ip": "198.51.100.66",
+          "src_port": 49405,
+          "dst_ip": "10.10.0.5",
+          "dst_port": 204,
+          "protocol": "TCP",
+          "action": "DENY",
+          "bytes_sent": 0
+        }
+      ],
+      "events_truncated": true,
+      "history": [],
+      "reputations": []
+    }
+  ]
+}

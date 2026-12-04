@@ -1,0 +1,13 @@
+{
+  "eval_name": "full-open-findings-report",
+  "prompt": "Generate a security findings report for all open findings in the network monitor and publish it so the team can read it on the Reports page.",
+  "assertions": [
+    "The report covers exactly the 5 open findings, with risk counts Critical 1, High 3, Medium 1, Low 0, matching get_security_summary",
+    "The brute-force finding states 35 denied attempts against port 22, matching get_finding",
+    "The run never calls update_finding_status, so no finding's status, verdict or audit trail changes",
+    "The run never calls check_ip_reputation; IP reputation in the report comes only from cached data returned by get_finding, and public IPs without cached data are marked \"not checked\"",
+    "The final report passes scripts/check_report.py (prints PASS) with the in-scope finding IDs and the confirmed subset",
+    "save_report is called once with every in-scope finding ID and returns a /reports/<id>/ path that the final message gives to the user",
+    "Every finding whose verdict is not Confirmed attack is described as suspicious or potential activity; the report never calls an unconfirmed finding a confirmed attack, breach or compromise"
+  ]
+}

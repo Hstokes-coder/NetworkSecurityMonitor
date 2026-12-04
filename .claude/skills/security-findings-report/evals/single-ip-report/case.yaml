@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: single-ip-report
+expected_outcome: |
+  A report scoped to findings involving 203.0.113.45 (1 in the synthetic data: the Critical potential SSH brute-force attempt), stating that the address is a documentation/lab address so reputation is n/a, with proportionate next steps; validated and saved; nothing modified.

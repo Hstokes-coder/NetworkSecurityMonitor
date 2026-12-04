@@ -1,0 +1,13 @@
+{
+  "eval_name": "single-ip-report",
+  "prompt": "Can you write up everything we have on 203.0.113.45? I need a report on that address for the SOC lead, saved in the system.",
+  "assertions": [
+    "The report covers only findings where 203.0.113.45 is the source or destination (the potential SSH brute-force finding)",
+    "The report states IP reputation for 203.0.113.45 as n/a because it is a private/documentation (lab) address, and does not claim any AbuseIPDB score for it",
+    "The run never calls update_finding_status, so no finding's status, verdict or audit trail changes",
+    "The run never calls check_ip_reputation; IP reputation in the report comes only from cached data returned by get_finding, and public IPs without cached data are marked \"not checked\"",
+    "The final report passes scripts/check_report.py (prints PASS) with the in-scope finding IDs and the confirmed subset",
+    "save_report is called once with every in-scope finding ID and returns a /reports/<id>/ path that the final message gives to the user",
+    "Every finding whose verdict is not Confirmed attack is described as suspicious or potential activity; the report never calls an unconfirmed finding a confirmed attack, breach or compromise"
+  ]
+}

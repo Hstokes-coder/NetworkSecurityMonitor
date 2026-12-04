@@ -310,6 +310,33 @@ for all open findings"* or *"Write up the critical alerts from December 1 for my
 - Reports are saved locally to the git-ignored `reports/` folder and published to the **Reports** page
   (login and the `view_securityreport` permission required). The page renders Markdown with all HTML escaped.
 
+### Skill evaluation (iteration 1)
+
+Three test cases live in `.claude/skills/security-findings-report/evals/`, in the layout `claude plugin eval`
+reads. Results are in `docs/skill-evaluation/iteration-1/`: reports, MCP tool-call logs, database snapshots,
+`grading.json`, `benchmark.md`, and a `review.html` viewer.
+
+| Test case | Scope | Checks passed |
+|---|---|---|
+| `full-open-findings-report` | All 5 open findings | 7/7 |
+| `critical-high-for-instructor` | Critical and High findings since 2026-12-01 (4) | 7/7 |
+| `single-ip-report` | Findings involving 203.0.113.45 (1) | 7/7 |
+
+Verified for every run:
+
+- Data came through the **real MCP server over stdio**: `get_security_summary`, `get_alerts`, `get_finding`, then `save_report`.
+- The reports were **accurate**: each finding's risk, event count, first and last seen and source IP match the MCP data.
+- All three **passed `check_report.py`**. Negative controls showed the checker catches an overclaim, a missing time zone and a missing finding.
+- Each report was **saved to PostgreSQL** with the stored Markdown identical to the file and the correct findings linked.
+- Each report **renders on the Reports page**, with a working download.
+- **No finding was modified.** Findings and audit-trail snapshots were identical before and after, and `update_finding_status` was never called.
+- **No new AbuseIPDB requests.** `check_ip_reputation` was never called, the server ran with the API key blanked, and the reputation cache was unchanged.
+
+**Caveat:** the session that created `.mcp.json` cannot load its tools, so these runs were carried out by
+Claude following `SKILL.md` step by step over the MCP protocol, not by an independent Claude Code session.
+No without-skill baseline was run, because it would have had `update_finding_status` available against the
+real database. An end-to-end run in a fresh Claude Code session ("Option A") remains the final acceptance test.
+
 ## Security Notes
 
 - **Secrets never live in code.** `.env` is git-ignored; only `.env.example` with placeholders is committed.

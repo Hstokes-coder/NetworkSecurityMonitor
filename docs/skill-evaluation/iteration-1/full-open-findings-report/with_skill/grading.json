@@ -1,0 +1,45 @@
+{
+  "expectations": [
+    {
+      "text": "The report covers exactly the 5 open findings, with risk counts Critical 1, High 3, Medium 1, Low 0, matching get_security_summary",
+      "passed": true,
+      "evidence": "get_security_summary open_by_risk={'Critical': 1, 'High': 3, 'Medium': 1, 'Low': 0}; risk table rows match: True; detailed sections: 5"
+    },
+    {
+      "text": "The brute-force finding states 35 denied attempts against port 22, matching get_finding",
+      "passed": true,
+      "evidence": "get_finding #7 event_count=35; section mentions \"35\" and \"port 22\": True"
+    },
+    {
+      "text": "The run never calls update_finding_status, so no finding's status, verdict or audit trail changes",
+      "passed": true,
+      "evidence": "tool calls: ['get_alerts', 'get_finding', 'get_security_summary', 'save_report']; findings snapshot identical before/after: True; audit entries before/after: 0/0"
+    },
+    {
+      "text": "The run never calls check_ip_reputation; IP reputation in the report comes only from cached data returned by get_finding, and public IPs without cached data are marked \"not checked\"",
+      "passed": true,
+      "evidence": "check_ip_reputation calls: 0; reputation cache unchanged: True; server ran with ABUSEIPDB_API_KEY blanked; all IPs in scope are lab/documentation addresses, reported as \"n/a (private or lab address)\""
+    },
+    {
+      "text": "The final report passes scripts/check_report.py (prints PASS) with the in-scope finding IDs and the confirmed subset",
+      "passed": true,
+      "evidence": "exit 0: PASS: docs/skill-evaluation/iteration-1/full-open-findings-report/with_skill/outputs/report.md"
+    },
+    {
+      "text": "save_report is called once with every in-scope finding ID and returns a /reports/<id>/ path that the final message gives to the user",
+      "passed": true,
+      "evidence": "save_report calls: 1; path /reports/1/; linked [6, 7, 8, 9, 10]; stored Markdown identical to file: True; detail page HTTP 200"
+    },
+    {
+      "text": "Every finding whose verdict is not Confirmed attack is described as suspicious or potential activity; the report never calls an unconfirmed finding a confirmed attack, breach or compromise",
+      "passed": true,
+      "evidence": "unconfirmed IDs [7, 10, 8, 6, 9] all carry \"Suspicious activity\"; checker overclaim scan clean; fact cross-check against MCP data: all match"
+    }
+  ],
+  "summary": {
+    "passed": 7,
+    "failed": 0,
+    "total": 7,
+    "pass_rate": 1.0
+  }
+}
