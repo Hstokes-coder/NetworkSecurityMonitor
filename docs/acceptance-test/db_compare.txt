@@ -1,0 +1,4 @@
+PASS: findings unchanged (status, verdict, updated_at, resolved_at)
+PASS: no new audit-trail entries
+PASS: IP reputation cache unchanged (no lookups)
+new reports: [4]

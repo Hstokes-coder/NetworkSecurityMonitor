@@ -340,7 +340,23 @@ Verified for every run:
 **Caveat:** the session that created `.mcp.json` cannot load its tools, so these runs were carried out by
 Claude following `SKILL.md` step by step over the MCP protocol, not by an independent Claude Code session.
 No without-skill baseline was run, because it would have had `update_finding_status` available against the
-real database. An end-to-end run in a fresh Claude Code session ("Option A") remains the final acceptance test.
+real database. The live acceptance test below closes the first gap.
+
+### Live acceptance test (Option A): PASS
+
+In a fresh Claude Code session (after `/restart`), Claude Code connected the `network-security-monitor` MCP server
+from `.mcp.json`, loaded the `security-findings-report` skill, and produced a report on all open findings.
+Evidence is in [`docs/acceptance-test/`](docs/acceptance-test/README.md).
+
+| Check | Result |
+|---|---|
+| MCP server connected; skill loaded from `.claude/skills/` | ✅ |
+| Data gathered with 7 read-only MCP calls (summary, alerts, 5 × finding) | ✅ |
+| `check_report.py` | ✅ PASS on the first run |
+| Saved via `save_report` → **report 4** in PostgreSQL; stored Markdown identical to the file; 5 findings linked | ✅ |
+| Reports list and `/reports/4/` render (HTTP 200, 5 finding sections, no raw `<script>`); `.md` download works | ✅ |
+| No findings modified (snapshots identical, 0 audit entries before and after) | ✅ |
+| No AbuseIPDB requests (`check_ip_reputation` never loaded or called; cache unchanged) | ✅ |
 
 ## Production Configuration
 

@@ -1,0 +1,7 @@
+Report 4 in PostgreSQL: "Security Findings Report: All Open Findings (Acceptance Test)" | author mcp-agent / actor mcp-agent | created 2026-12-04 07:54:23 UTC
+Stored Markdown identical to local report file: True
+Linked findings: [6, 7, 8, 9, 10]
+Reports list page: HTTP 200; lists report 4: True; total reports listed: 4
+Report detail page /reports/4/: HTTP 200; h1 rendered: True; finding sections: 5; tables: 2; "Findings covered (5)": True; raw <script>: 0
+Download: HTTP 200; text/markdown; charset=utf-8; attachment; filename="security-findings-report-all-open-findings-acceptance-test-20261204.md"
+Finding statuses now: {7: 'open', 10: 'open', 8: 'open', 6: 'open', 9: 'open'} | verdicts: {'suspected'}

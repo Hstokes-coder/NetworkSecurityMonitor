@@ -1,0 +1,1 @@
+PASS: reports/security-findings-2026-12-04-acceptance.md

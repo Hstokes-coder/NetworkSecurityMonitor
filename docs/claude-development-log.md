@@ -566,6 +566,61 @@ IDs remain in tracked files). This was safe because nothing had been pushed.
 | `37a6877` | `60c1a38` | Phase 6: production security and deployment plan with requirements review |
 | `7032f0e` | `1874fef` | Phase 6 Step 1: production hardening and dependency checks |
 
+### Option A: live acceptance test of the Agent Skill (2026-12-04)
+
+**Setup.** The developer restarted Claude Code (`/restart`, which also updated it from 2.1.332 to 2.1.336). The new
+session loaded `.mcp.json` and made the `network-security-monitor` tools available, closing the gap left by the
+iteration-1 evaluation, where the session that created `.mcp.json` could not load them.
+
+**Procedure** (evidence in `docs/acceptance-test/`):
+1. **Before snapshot** of findings, audit trail, reputation cache and reports: 5 findings, 0 audit entries,
+   1 cached IP, 3 reports.
+2. **Loaded only the four tools the skill uses** (`get_security_summary`, `get_alerts`, `get_finding`, `save_report`).
+   `update_finding_status` and `check_ip_reputation` were never loaded into the session.
+3. **Invoked the skill** through the Skill tool. Claude Code served it from `.claude/skills/security-findings-report/`.
+4. **Gathered data** with 7 read-only calls: summary, `get_alerts(status="active", limit=100)` (5 matching, not
+   truncated), and `get_finding` for #7, #10, #8, #6, #9. Byte totals were recomputed from the events: #10 =
+   765,665,702 and #8 = 79,437.
+5. **Wrote the report** from the template to `reports/security-findings-2026-12-04-acceptance.md`. A suffix was
+   added because today's file name was already used by the earlier evaluation.
+6. **Checker:** `PASS` on the first run.
+7. **`save_report`** returned report 4 at `/reports/4/` with 5 findings and 8,819 characters.
+8. **After snapshot and comparison:** findings unchanged, 0 new audit entries, reputation cache unchanged, exactly
+   one new report.
+9. **Reports page verification** (views called directly as `mcp-agent`, so no session or user was created):
+   - the list returns 200 and includes report 4;
+   - the detail page returns 200 with the title, 5 finding sections, 2 tables, "Findings covered (5)" and 0 raw
+     `<script>` tags;
+   - the `.md` download returns 200;
+   - the stored Markdown is identical to the local file.
+
+**Result: PASS on every requirement.** Report summary: 5 open findings (Critical 1, High 3, Medium 1), 0 confirmed.
+Top recommendation: review SSH authentication logs on 10.10.0.5, which was targeted by both #7 and #6.
+
+**Observation:** finding #7's stored description still reads "22 (service)", because it predates the SSH label fix
+(`3abb4a9`) and detection never rewrites existing findings. The report states "port 22 (SSH)" from the evidence.
+A small note on the checker: in zsh the pipeline exit status is `pipestatus` (lowercase), so the `exit=` echo printed
+blank. The `PASS` line is the authoritative result.
+
+**Final automated tests:** **219/219 passing on PostgreSQL**:
+
+| Module | Tests |
+|---|---|
+| settings | 4 |
+| models | 11 |
+| parsers | 11 |
+| detection | 31 |
+| views | 10 |
+| auth | 36 |
+| abuseipdb | 22 |
+| ip_reputation_views | 20 |
+| mcp | 24 |
+| reports | 16 |
+| report_skill | 17 |
+| production | 17 |
+
+`check` is clean, there are no missing migrations, and `check --deploy` shows only the deliberate W021.
+
 ---
 
 ## Roadmap

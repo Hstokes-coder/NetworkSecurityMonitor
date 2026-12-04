@@ -23,7 +23,7 @@
 | 5 | Security monitoring dashboard | ✅ Done | Live counts, risk breakdown, recent findings and uploads |
 | 6 | Findings with risk levels and status tracking | ✅ Done | 4 risk levels, 4 statuses, verdicts, audit trail |
 | 7 | MCP server: alerts, review findings, check IPs, update statuses | ✅ Done | 6 tools over stdio; audited `mcp-agent` (Phase 4) |
-| 8 | Reusable Agent Skill generating findings reports | ✅ Done* | `security-findings-report`, 21/21 evaluation checks. *An end-to-end run in a fresh Claude Code session (Option A) is still pending. |
+| 8 | Reusable Agent Skill generating findings reports | ✅ Done | `security-findings-report`: 21/21 evaluation checks, plus the **live acceptance test (Option A) passed** on 2026-12-04 (`docs/acceptance-test/`) |
 | 9 | Public deployment | ❌ **Missing** | This plan |
 | 10 | Frequent Git commits | ⚠️ Partial | 12 local commits, one per phase step. **No GitHub remote yet**; the professor likely needs a repository link (§4.10) |
 | 11 | Documentation of Claude Code usage | ✅ Done | `docs/claude-development-log.md`, README, skill evaluation |
