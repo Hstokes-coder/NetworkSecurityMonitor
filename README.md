@@ -7,7 +7,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 > **Graduate final project — INF601 Advanced Programming with Python, Fort Hays State University.**
 > Only sample or authorized lab network data is used. No production or third-party traffic is analyzed.
 
-**Repository:** https://github.com/Hstokes-coder/NetworkSecurityMonitor · **Live site:** not yet deployed (hosting is being arranged)
+**Repository:** https://github.com/Hstokes-coder/NetworkSecurityMonitor · **Live site:** not yet deployed (Render + Neon approved; see `docs/deployment-render-neon.md`)
 
 **License:** none. This is a course project; the code is public to view, but all rights are reserved.
 

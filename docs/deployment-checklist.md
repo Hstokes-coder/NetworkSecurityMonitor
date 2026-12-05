@@ -44,9 +44,8 @@ feature already provides a way for the professor to get access without sharing a
 
 - [ ] Developer supplies the course or FHSU hosting details: type (VM, shell or control panel), Python and Gunicorn
       support, PostgreSQL availability, public URL and HTTPS, access method
-- [ ] If no course hosting is available: **Render (web) + Neon (PostgreSQL) free tiers**, $0 and no card expected.
-      Re-verify the free-tier terms on the providers' own pages before creating accounts, and stop if payment details
-      are requested.
+- [x] **Decided 2026-12-04: Render (web) + Neon (PostgreSQL) free tiers** (developer approved). Terms re-verified on the
+      providers' own docs; step-by-step runbook: [`deployment-render-neon.md`](deployment-render-neon.md)
 - [ ] **Developer approval to deploy** recorded in the development log
 
 ## 4. Production configuration (set on the host only; never committed)

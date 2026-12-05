@@ -169,6 +169,13 @@ class DatabaseURLTests(TestCase):
         self.assertEqual(result.stdout.split(),
                          ['django.db.backends.postgresql', 'db.example.com', 'nsm', 'require', 'True', '60'])
 
+    def test_pooler_setting_disables_server_side_cursors(self):
+        url = 'postgres://app_role:example-not-real@ep-x-pooler.example.com:5432/nsm?sslmode=require'
+        on = run_settings({'DATABASE_URL': url, 'DB_DISABLE_SERVER_SIDE_CURSORS': 'True'},
+                          "print(s.DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'])")
+        off = run_settings({'DATABASE_URL': url}, "print(s.DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'])")
+        self.assertEqual((on.stdout.strip(), off.stdout.strip()), ('True', 'False'), on.stderr + off.stderr)
+
     def test_non_postgres_database_url_rejected(self):
         result = run_settings({'DATABASE_URL': 'sqlite:///tmp/x.db'}, 'print(1)')
         self.assertNotEqual(result.returncode, 0)
@@ -178,3 +185,64 @@ class DatabaseURLTests(TestCase):
 def timezone_now():
     from django.utils import timezone
     return timezone.now()
+
+
+class NeonAdminGuardTests(TestCase):
+    """deploy/neon_admin.py must never let admin commands reach the local database or a pooled endpoint."""
+
+    def setUp(self):
+        import importlib.util
+        import tempfile
+        spec = importlib.util.spec_from_file_location('neon_admin', BASE_DIR / 'deploy' / 'neon_admin.py')
+        self.guard = importlib.util.module_from_spec(spec); spec.loader.exec_module(self.guard)
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__('shutil').rmtree(self.tmp))
+
+    def write(self, content, mode=0o600):
+        path = self.tmp / '.env.neon-admin'
+        path.write_text(content); path.chmod(mode)
+        return path
+
+    DIRECT = 'postgresql://neondb_owner:example-not-real@ep-cool-darkness-123456.us-east-2.aws.neon.tech/neondb?sslmode=require'
+
+    def test_accepts_direct_neon_url_and_masks_it(self):
+        target = self.guard.validate(self.DIRECT)
+        self.assertIn('neon.tech', target)
+        self.assertIn('role neondb_owner', target)
+        self.assertNotIn('example-not-real', target)
+        self.assertNotIn('ep-cool-darkness-123456', target)  # endpoint is masked
+
+    def test_refuses_local_or_non_neon_databases(self):
+        for url in ['postgres://nsm_user:x@localhost:5432/network_security_monitor?sslmode=require',
+                    'postgres://u:x@127.0.0.1/db?sslmode=require', 'postgres://u:x@db.example.com/db?sslmode=require',
+                    'postgres://u:x@neon.tech.evil.example.com/db?sslmode=require', 'sqlite:///db.sqlite3']:
+            with self.subTest(url=url.split('@')[-1]), self.assertRaises(self.guard.GuardError):
+                self.guard.validate(url)
+
+    def test_refuses_pooled_endpoint_and_missing_ssl(self):
+        with self.assertRaisesMessage(self.guard.GuardError, 'POOLED'):
+            self.guard.validate(self.DIRECT.replace('-123456.', '-123456-pooler.'))
+        with self.assertRaisesMessage(self.guard.GuardError, 'sslmode=require'):
+            self.guard.validate(self.DIRECT.replace('?sslmode=require', ''))
+
+    def test_env_file_must_exist_be_private_and_contain_url(self):
+        with self.assertRaisesMessage(self.guard.GuardError, 'not found'):
+            self.guard.read_database_url(self.tmp / 'missing')
+        with self.assertRaisesMessage(self.guard.GuardError, 'chmod 600'):
+            self.guard.read_database_url(self.write(f'DATABASE_URL={self.DIRECT}\n', mode=0o644))
+        with self.assertRaisesMessage(self.guard.GuardError, 'no DATABASE_URL'):
+            self.guard.read_database_url(self.write('OTHER=1\n'))
+        self.assertEqual(self.guard.read_database_url(self.write(f'DATABASE_URL="{self.DIRECT}"\n')), self.DIRECT)
+
+    def test_cli_check_never_prints_password_and_missing_file_fails(self):
+        path = self.write(f'DATABASE_URL={self.DIRECT}\n')
+        env = {**os.environ, 'NSM_ADMIN_ENV_FILE': str(path)}
+        ok = subprocess.run([sys.executable, str(BASE_DIR / 'deploy' / 'neon_admin.py'), '--check'],
+                            env=env, capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertNotIn('example-not-real', ok.stdout + ok.stderr)
+        env['NSM_ADMIN_ENV_FILE'] = str(self.tmp / 'missing')
+        bad = subprocess.run([sys.executable, str(BASE_DIR / 'deploy' / 'neon_admin.py'), 'migrate'],
+                             env=env, capture_output=True, text=True)
+        self.assertEqual(bad.returncode, 1)
+        self.assertIn('not found', bad.stderr)

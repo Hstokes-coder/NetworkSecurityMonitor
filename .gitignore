@@ -33,3 +33,6 @@ reports/
 
 # Git history backups (e.g. the pre-rewrite bundle) must never be committed
 *.bundle
+
+# Database dumps (contain data and roles)
+*.dump

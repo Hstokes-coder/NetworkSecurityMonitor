@@ -115,6 +115,8 @@ if os.environ.get('DATABASE_URL'):
         os.environ['DATABASE_URL'],
         conn_max_age=int(os.environ.get('DB_CONN_MAX_AGE', '60')),
         conn_health_checks=True,
+        # Required behind a transaction-mode pooler such as Neon's PgBouncer ("-pooler" host).
+        disable_server_side_cursors=env_bool('DB_DISABLE_SERVER_SIDE_CURSORS', False),
     )}
     if not DATABASES['default']['ENGINE'].endswith('postgresql'):
         raise ImproperlyConfigured('DATABASE_URL must point to a PostgreSQL database.')

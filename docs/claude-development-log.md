@@ -753,6 +753,46 @@ a justification comment (256 and 247 characters, within GitHub's 280 limit) poin
 `check --deploy` shows only W021, `pip-audit` is clean, and the checker still passes `docs/acceptance-test/report.md`.
 Shown to the developer first, then committed and pushed with approval as `212a9ce`.
 
+### Deployment preparation for Render + Neon (2026-12-04)
+
+The developer approved **Render (web) + Neon (PostgreSQL)** free tiers. Claude re-checked the terms on the providers'
+**own** documentation, through a page-reading subagent:
+- Render Free: no Shell or one-off jobs; spins down after 15 min; 750 h/month; temporary filesystem; SMTP blocked;
+  Python 3.14.10 by default.
+- Render Postgres Free is deleted 30 + 14 days after creation, which confirmed the choice of Neon.
+- Neon Free: 1 GB, 100 CU-hours/month, scales to zero, no inactivity deletion documented. Use the **direct** endpoint
+  for migrations and dumps and the **pooled** endpoint (PgBouncer, transaction mode) for the app.
+- Neither provider states whether a card is required. The developer will stop if asked for payment details.
+- **Render does not document `X-Forwarded-For` or `X-Forwarded-Proto` behavior**, so Claude did not guess
+  `DJANGO_TRUSTED_PROXY_COUNT`. It stays `0` (safe: the header is ignored) until the chain is measured from the live
+  access log.
+
+**Changes:**
+- `DB_DISABLE_SERVER_SIDE_CURSORS`, which Django needs behind a transaction-mode pooler.
+- The Gunicorn access log records the `X-Forwarded-For` chain, to measure the proxy count. Verified with a local
+  Gunicorn run.
+- `*.dump` added to `.gitignore`.
+- The runbook `docs/deployment-render-neon.md`, plus updates to the checklist, README and `.env.example`.
+
+**Least privilege on Neon:** roles created in the Neon Console receive `neon_superuser`, so the app role `nsm_app` is
+created with SQL. It can read and write rows only (no DDL); migrations use the owner role from the developer's Mac.
+
+**Protecting the local database (developer requirement):** the first draft of the runbook used
+`source .env.neon-admin`. If that file had been missing or wrong, `createsuperuser` and `import_logs` would have run
+silently against the **local** database. Claude replaced this with `deploy/neon_admin.py`, which refuses to run unless
+the admin file is mode 600 and the URL is PostgreSQL on a **direct** `*.neon.tech` host with `sslmode=require`. It
+prints only a masked target and never the password. 5 tests cover local, loopback, non-Neon and look-alike
+(`neon.tech.evil.example.com`) hosts, the pooled endpoint, missing `sslmode`, file permissions, and the CLI never
+printing the password.
+
+**Security review before committing:**
+- Only placeholders and fake test URLs are present.
+- The `X-Forwarded-For` value is client-controlled but cannot inject log lines (no newlines in HTTP headers), and it is
+  only logged, never trusted.
+- `GUNICORN_FORWARDED_ALLOW_IPS='*'` is recommended only for Render, whose Free services cannot receive private-network
+  traffic and are reached only through its load balancer. It affects HTTPS-scheme detection only, not client-IP
+  security decisions.
+
 ---
 
 ## Roadmap

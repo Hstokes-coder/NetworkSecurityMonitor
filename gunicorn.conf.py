@@ -18,10 +18,12 @@ limit_request_line = 4094
 limit_request_fields = 100
 limit_request_field_size = 8190
 
-# Only trust X-Forwarded-* from the local reverse proxy (nginx on the same host).
+# Only trust X-Forwarded-* from the local reverse proxy (nginx on the same host). On a PaaS whose
+# instances are reachable only through its load balancer (e.g. Render), set GUNICORN_FORWARDED_ALLOW_IPS='*'.
 forwarded_allow_ips = os.environ.get('GUNICORN_FORWARDED_ALLOW_IPS', '127.0.0.1')
 
 accesslog = '-'
 errorlog = '-'
-# Don't log query strings (they can contain search terms and IPs); log method, path, status, size, time.
-access_log_format = '%(h)s "%(m)s %(U)s" %(s)s %(B)s %(M)sms'
+# Don't log query strings (they can contain search terms and IPs). Log the X-Forwarded-For chain so the
+# number of trusted proxies (DJANGO_TRUSTED_PROXY_COUNT) can be verified on the host.
+access_log_format = '%(h)s xff="%({x-forwarded-for}i)s" "%(m)s %(U)s" %(s)s %(B)s %(M)sms'
