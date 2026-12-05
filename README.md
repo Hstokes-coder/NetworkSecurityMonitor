@@ -7,7 +7,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 > **Graduate final project — INF601 Advanced Programming with Python, Fort Hays State University.**
 > Only sample or authorized lab network data is used. No production or third-party traffic is analyzed.
 
-**Repository:** https://github.com/Hstokes-coder/NetworkSecurityMonitor · **Live site:** not yet deployed (Render + Neon approved; see `docs/deployment-render-neon.md`)
+**Repository:** https://github.com/Hstokes-coder/NetworkSecurityMonitor · **Live site:** https://network-security-monitor-6dim.onrender.com (Render Free + Neon Free; the first request after 15 idle minutes takes about a minute while the instance wakes)
 
 **License:** none. This is a course project; the code is public to view, but all rights are reserved.
 
@@ -39,7 +39,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 | MCP server (retrieve alerts, review findings, check IPs, update finding status) | ✅ Phase 4 |
 | Agent Skill `security-findings-report`, `save_report` MCP tool, and Reports page | ✅ Phase 5 |
 | Production hardening: login lockout, shared cache, WhiteNoise, CSP, secure cookies, `DATABASE_URL`, Gunicorn | ✅ Phase 6 Step 1 |
-| Public deployment (course/FHSU infrastructure, see `docs/deployment-plan.md`) | ⏳ Phase 6 |
+| Public deployment: https://network-security-monitor-6dim.onrender.com (Render + Neon, see `docs/deployment-render-neon.md`) | ✅ Phase 6 |
 
 ## Tech Stack
 
@@ -431,6 +431,24 @@ Run in production with `DJANGO_DEBUG=False` and `gunicorn -c gunicorn.conf.py co
 | Dependencies | Pinned runtime `requirements.txt`; `pip-audit` (dev only) reports no known vulnerabilities |
 | MCP | Local stdio only; never connected to the production database |
 
+### Production deployment (verified 2026-12-05)
+
+Live at **https://network-security-monitor-6dim.onrender.com**: Render Free (web, Ohio) and Neon Free (PostgreSQL 18.7, US East). Full runbook:
+[`docs/deployment-render-neon.md`](docs/deployment-render-neon.md); checklist:
+[`docs/deployment-checklist.md`](docs/deployment-checklist.md).
+
+| Area | Verified on the live site |
+|---|---|
+| Transport and headers | HTTP → HTTPS redirect, HSTS one year, strict CSP (no `unsafe-inline`), `X-Frame-Options: DENY`, `nosniff`, same-origin referrer and COOP, `__Secure-` Secure and HttpOnly cookies |
+| Access control | Every app page and `/admin/` require login; 404 pages show no debug details |
+| Client IP and lockout | `DJANGO_TRUSTED_PROXY_COUNT=3` gives one stable public visitor IP; single and multiple forged `X-Forwarded-For` values ignored; lockout on the 5th failure |
+| Database | The app runs as `nsm_app` (row-level privileges only) over Neon's pooled, encrypted connection; schema changes run from the developer's Mac through `deploy/neon_admin.py` |
+| Functional tests | T1 partial and duplicate CSV upload · T2 status change with audit trail · T3 AbuseIPDB live lookup, private-IP refusal and cache hit · T4 Reports empty state and 404 · T5 account request → Viewer approval → 403 on upload |
+| Data | Synthetic lab data only; the MCP server stays local and never connects to production |
+| Backup | Private, git-ignored `pg_dump`; restore-tested |
+
+**Professor access:** request an account at `https://network-security-monitor-6dim.onrender.com/accounts/register/`; the developer approves it as **Viewer** (read-only).
+
 Production environment variables: `DJANGO_DEBUG=False`, `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`,
 `DJANGO_CSRF_TRUSTED_ORIGINS`, `DATABASE_URL`, `ABUSEIPDB_API_KEY` (a separate production key),
 `DJANGO_TRUSTED_PROXY_COUNT`, `DJANGO_SECURE_HSTS_SECONDS`, and optionally the `AXES_*` and `WEB_CONCURRENCY` / `GUNICORN_*` variables.
@@ -457,7 +475,7 @@ See `.env.example`.
 ## Testing
 
 The test suite runs against PostgreSQL. Django creates and drops a temporary
-`test_network_security_monitor` database. Current status: **254/254 passing**. The earlier 247-test suite was independently confirmed by the developer
+`test_network_security_monitor` database. Current status: **260/260 passing**. The earlier 247-test suite was independently confirmed by the developer
 from a macOS Terminal on 2026-12-04: all 247 tests passed in 30.684 seconds against PostgreSQL.
 
 | Module | Covers |

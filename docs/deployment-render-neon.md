@@ -58,7 +58,9 @@ The app's connection string is the **pooled** host (`-pooler`), with user `nsm_a
 2. **New → Web Service** → the repository → branch `main`, region **Ohio**, instance type **Free**.
 3. **Build command:** `pip install -r requirements.txt && python manage.py collectstatic --noinput`
 4. **Start command:** `gunicorn -c gunicorn.conf.py config.wsgi`
-5. **Advanced → Health Check Path:** `/accounts/login/`
+5. **Advanced → Health Check Path: leave empty.** Render then uses its documented default, a TCP probe of the port.
+   An HTTP path is unsafe here: Render doesn't document the `Host` header its checker sends, and a simulation showed
+   production Django answers an internal or `localhost` host with **400** (`DisallowedHost`), which would fail the deploy.
 6. **Advanced → Auto-Deploy: Off.** Deploys happen only when the developer approves them.
 7. **Environment variables** (entered in Render only):
 
@@ -78,6 +80,10 @@ The app's connection string is the **pooled** host (`-pooler`), with user `nsm_a
 | `WEB_CONCURRENCY` | `2` (512 MB instance) |
 
 8. **Create Web Service**, which runs the first deploy (developer approval required).
+9. **Use the hostname Render actually assigns.** Render subdomains are shared by all Render customers. If the requested
+   name is taken, Render appends a suffix. This deployment is **`https://network-security-monitor-6dim.onrender.com`**. The unsuffixed
+   `network-security-monitor.onrender.com` belongs to an **unrelated third-party site**. Set `DJANGO_ALLOWED_HOSTS` and
+   `DJANGO_CSRF_TRUSTED_ORIGINS` to the assigned hostname, otherwise Django answers 400.
 
 ## Step 5: Administrator account and synthetic data (from the Mac)
 ```bash
@@ -91,14 +97,44 @@ Follow §7 of [`deployment-checklist.md`](deployment-checklist.md). If HTTPS pag
 `X-Forwarded-Proto: https`; check `GUNICORN_FORWARDED_ALLOW_IPS=*`.
 
 ## Step 7: Measure and set the trusted proxy count
+
+**Measured fact (2026-12-04):** on Render, Gunicorn sees every request from **`127.0.0.1`**. Render forwards traffic
+through a process on the instance itself, so `REMOTE_ADDR` is loopback for every visitor. With
+`DJANGO_TRUSTED_PROXY_COUNT=0`, all visitors share one IP: login lockout becomes per-username for everyone, and the
+registration limits become site-wide. **The count must be set from the `X-Forwarded-For` chain before the site is shared.**
+
 1. Load `/accounts/login/` once from your own browser.
 2. In Render → **Logs**, find that request's line: `... xff="A, B, ..." "GET /accounts/login/" 200 ...`.
 3. Your public IP is the left-most entry; every address after it was appended by a proxy. Set
-   `DJANGO_TRUSTED_PROXY_COUNT` to the number of entries from the right end **up to and including** your IP. For
-   example, `xff="<your IP>"` gives `1`, and `xff="<your IP>, <proxy>"` gives `2`. Redeploy and confirm that a lockout
-   test from one network doesn't affect another.
+   `DJANGO_TRUSTED_PROXY_COUNT` to the number of entries from the right end **up to and including** your IP.
+
+**Measured on Render (2026-12-05):** `xff="<client>, <Cloudflare edge>, <Render internal 10.x>"`, so the value is **`3`**.
+- With `2`, the app picked the rotating Cloudflare edge address. Every request looked like a new IP and the lockout never
+  triggered. This was caught by the live checks, not by reading the log alone.
+- Forged values are kept on the **left** (`"<forged>, <client>, <Cloudflare>, <Render>"`), so the 3rd address from the
+  right is always the real client.
+
+**Verify after every Render environment change; don't trust the dashboard alone.** Twice, the dashboard showed the new
+value while the running instance still used the old one. Before a fresh deploy that loaded it, the live checks were the
+only reliable signal. Run these checks after any change:
+1. Several failed sign-ins for a made-up username, over fresh connections, record **one public IP** outside Cloudflare's
+   and Render's ranges.
+2. `X-Forwarded-For: 1.2.3.4` and `1.2.3.4, 5.6.7.8` are ignored.
+3. The 5th failure returns **429**.
+4. A failed sign-in carrying 40 numbered documentation addresses records the real IP (a recorded `192.0.2.N` means the
+   count is `44 − N`; loopback means `0` or too large).
+5. Remove the test records with `deploy/neon_admin.py axes_reset_username <name>`.
+
+If the cause still isn't clear, a temporary Gunicorn startup log of the effective count and the variable **names** (never
+values) settled it on 2026-12-05. That diagnostic was removed afterwards (commits `76e3eb0`, `e69d7d8`).
 
 ## Step 8: Before grading
-- `pg_dump` with the direct owner string: `set -a; source .env.neon-admin; set +a; pg_dump "$DATABASE_URL" -Fc -f nsm-$(date +%F).dump; unset DATABASE_URL`. The dump file stays local and is git-ignored (`*.dump`).
+- **Backup:** `pg_dump --format=custom --no-owner --no-privileges` with the direct owner connection, passed only through
+  `PG*` environment variables (never on the command line). Save it to `backups/` (mode 700; dumps mode 600; `*.dump` is
+  git-ignored). The dump contains password hashes, so treat it as sensitive and never upload it.
+- **Restore:** onto Neon, restore as-is. Onto standard PostgreSQL, Neon's dumps contain 161 non-standard
+  `ALTER TABLE … ALTER COLUMN … SET (pg_attver=…)` lines that standard PostgreSQL rejects. Filter **only** those:
+  `pg_restore --no-owner --no-privileges -f - <dump> | grep -v 'SET (pg_attver=' | psql -v ON_ERROR_STOP=1 -d <db>`.
+  Restore-tested on 2026-12-05: every table count matched production.
 - Professor requests an account and is approved as **Viewer**.
 - README "Live site" updated; development log records the deployment and smoke-test results.

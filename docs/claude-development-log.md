@@ -793,6 +793,85 @@ printing the password.
   traffic and are reached only through its load balancer. It affects HTTPS-scheme detection only, not client-IP
   security decisions.
 
+### Production deployment on Render + Neon (2026-12-04 to 2026-12-05)
+
+**Live:** https://network-security-monitor-6dim.onrender.com. The developer approved and performed every account
+creation, secret entry and deploy. Claude worked through `deploy/neon_admin.py` (masked output) and anonymous HTTPS
+requests, and never displayed a credential.
+
+**Database (Neon):**
+- **Connection verified:** encrypted (SSL), PostgreSQL 18.7; empty before migrating.
+- **Schema:** 35 migrations, 24 tables, cache table, 3 role groups, applied through the guard. A before-and-after
+  snapshot of the **local** database proved it untouched.
+  - *Mistake noted:* Claude's first local snapshot command had a quoting error, so the comparison it printed was
+    meaningless. Claude reported this and re-verified with a script.
+- **App role `nsm_app`,** created through the guard and verified as `nsm_app` through the pooler: row-level access only;
+  `CREATE`, `DROP`, `ALTER` and `TRUNCATE` denied; not a superuser, and not in `neon_superuser`.
+  - The first attempt sent a SCRAM verifier so the plaintext password would never leave the Mac. Neon refused ("Neon
+    only supports being given plaintext passwords"). The transaction rolled back cleanly (no role, no grants, no
+    file), and the password was then sent over TLS, the same as Neon's own Console.
+- **Pooled connection checked through Django** before deploying, with server-side cursors disabled. *Mistake noted:*
+  one check printed a cursor object that revealed the pooled hostname and role name (no password). Claude reported it
+  and printed only counts afterwards.
+
+**Render:**
+- **Pre-deploy rehearsal** of the exact build and start commands from a fresh GitHub clone: build passed (131 static
+  files); Gunicorn bound to `$PORT` with 2 workers.
+- **Health check path:** Render doesn't document the `Host` header its checker uses. A simulation showed production
+  Django answers internal or `localhost` hosts with **400**, so the path was left empty (TCP probe) to avoid failing
+  healthy deploys.
+- **Hostname collision:** the "expected" `network-security-monitor.onrender.com` served an unrelated third-party site
+  ("NetSentinel"). Read-only investigation found zero matches in the code and history, our routes returning 404,
+  none of our security headers, and no related repository. **Root cause:** Render subdomains are global, so the service
+  was assigned `…-6dim.onrender.com`. The developer updated `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`. Claude warned
+  the developer not to interact with the third-party site.
+
+**Anonymous smoke tests: 19/19.** HTTPS redirect, HSTS, strict CSP, `DENY`, `nosniff`, referrer and COOP headers,
+`__Secure-` cookies, hashed static files, login required everywhere (including `/admin/`), Create Account page, and a
+404 without debug details. Database writes through the live app were confirmed with a failed-login lockout
+(429 on the 5th), whose test records were then removed.
+
+**Trusted proxy count (the hardest part).**
+1. **Finding:** Render delivers every request from `127.0.0.1`, so with count `0` all visitors shared one IP. That made
+   lockouts per-username and registration limits site-wide.
+2. **First value, `2`,** was based on the developer's reading of one log line. The live check showed rotating Cloudflare
+   addresses and **no lockout**, which is *worse* than `0`. Claude had the value reverted immediately.
+3. **Exact chain:** two new log lines showed `"<client>, <Cloudflare edge>, <Render 10.x>"`, so the correct value is
+   **`3`**.
+4. **`3` didn't take effect** across two redeploys (live tests still recorded loopback). Claude ruled out the code
+   (top-level read, a per-request callable, and a local Gunicorn reproduction with the real chain), the header (a
+   probe with one forged address showed the 4-entry chain arriving intact), and a typo (a 40-address positional probe
+   showed the live count was `0`).
+5. **Temporary startup diagnostic** (developer-approved, `76e3eb0`): logs only variable **names** (via `repr`) and the
+   effective count, with tests proving no secret values are logged. The deploy that loaded it showed both workers
+   with **3**. Live verification then passed: one stable public visitor IP outside Cloudflare's and Render's ranges,
+   single and multiple forged values ignored, lockout on the 5th failure, and the positional probe confirming 3.
+6. **Diagnostic removed** (`e69d7d8`, code identical to `42119e1`) and redeployed; the checks passed again.
+
+**Lesson recorded in the runbook:** after any Render environment change, verify live behavior; the dashboard value and a
+"Live" status are not proof. The live checks are scripted there.
+
+**HSTS** was raised from 3600 to **31536000** after HTTPS was verified, and confirmed live. Preload stays off.
+
+**Production functional tests,** performed by the developer and each verified by Claude in PostgreSQL:
+
+| Test | Result on screen | Database verification |
+|---|---|---|
+| T1 CSV upload | Partial upload: 2 of 7 imported, 5 rejected; duplicate rejected | Uploads 1→2, events 384→386, findings 5; new upload `partial`, uploaded by `h_stokes`, 5 line-numbered errors stored; still one copy of the sample file |
+| T2 Status update | Open → Investigating; audit trail correct | Exactly 1 status change, by `h_stokes` (no MCP actor), with the explanation verbatim; verdict still suspected; 40/40 events kept; other findings untouched |
+| T3 IP reputation | 10.10.0.5 refused; 8.8.8.8: 0%, 242 reports from 57 sources, allowlisted; second check cached | Exactly 1 cache row (8.8.8.8, checked by `h_stokes`); its timestamp proves the cache hit made no second API call; no row for 10.10.0.5 |
+| T4 Reports | 0 reports; search works; `/reports/1/` returns 404 with no debug output | 0 reports. Anonymous report URLs return 302 to login. *Note:* Claude's first anonymous check followed the redirect and reported 200 (the login page); re-checked without following redirects. |
+| T5 Account approval | Request, then "awaiting approval", then approved as Viewer; Account Requests hidden; upload blocked with 403; test account deactivated | 1 request, approved as Viewer by `h_stokes` with the note; user has exactly the Viewer group, is not staff or superuser, has 0 direct permissions, and is inactive |
+
+**Backups:** baseline and final `pg_dump` taken with credentials only in `PG*` environment variables, saved to
+`backups/` (mode 700/600, git-ignored). The **restore test** of the final dump into a temporary local database first
+failed: Neon dumps include 161 non-standard `SET (pg_attver=…)` column options that standard PostgreSQL rejects. With
+only those lines filtered out, it restored with no errors and every table count matched production. The temporary
+database was dropped and the local database was confirmed unchanged. The procedure is documented in the runbook.
+
+**Final state:** 260 tests passing. Production holds synthetic data only. The professor's access path is account
+request, then Viewer approval. All 11 course requirements are met (see `deployment-checklist.md`).
+
 ---
 
 ## Roadmap
@@ -803,4 +882,4 @@ printing the password.
 | 3 | ✅ AbuseIPDB client with caching and rate-limit handling, IP reputation page, findings integration |
 | 4 | ✅ MCP server: `get_security_summary`, `get_alerts`, `get_finding`, `check_ip_reputation`, `update_finding_status` |
 | 5 | ✅ Agent Skill `security-findings-report`, `save_report` MCP tool, Reports page |
-| 6 | Production deployment (managed PostgreSQL, static files, secrets on the host, login rate limiting, shared cache for the AbuseIPDB pause) |
+| 6 | ✅ Production deployment: Render + Neon, hardened, verified (https://network-security-monitor-6dim.onrender.com) |
