@@ -872,6 +872,24 @@ database was dropped and the local database was confirmed unchanged. The procedu
 **Final state:** 260 tests passing. Production holds synthetic data only. The professor's access path is account
 request, then Viewer approval. All 11 course requirements are met (see `deployment-checklist.md`).
 
+### Review against the professor's feedback (2026-12-05)
+
+The developer asked for the project to be checked against six specific feedback points, without unnecessary changes to
+the application. Documentation only; no application code changed.
+
+| # | Feedback point | Finding | Change |
+|---|---|---|---|
+| 1 | CSV format, parser, validation, port-scan detection, failed-login limitation | The CSV format and rules were documented, but not *why* CSV, the parser pipeline, or more than one line on the failed-login limitation | README: "Selected upload format: CSV" with rationale; the three-stage parser (file checks, row validation, atomic import with detection); port-scan sliding-window detail; a new section, "Why firewall logs cannot detect failed logins" |
+| 2 | AbuseIPDB limits, 24-hour PostgreSQL cache, manual lookups, environment key | Mostly covered. **One outdated statement:** the README still said the rate-limit pause lived in per-process memory, although Phase 6 had moved it to the PostgreSQL cache. | AbuseIPDB limits **verified on AbuseIPDB's own pricing page and API docs** (1,000 check+report requests per day on the free plan, HTTP 429, rate-limit headers, `maxAgeInDays` 1–365; reset time not published); the 24 h PostgreSQL cache stated explicitly; environment-only key handling; the outdated note replaced |
+| 3 | Synthetic or authorized data only | Stated, but the exact production contents weren't listed | The README lists the production data exactly: two generated sample files, address ranges, no captured traffic, and the single 8.8.8.8 key-verification lookup |
+| 4 | MCP vs. Skill separation | **Not explained anywhere** | New README section with a responsibility table and the reasons for separating them, linked to the evaluation and acceptance evidence |
+| 5 | Hermes Lab reflection | Claude read the developer's public `hermeslabHosiaStokes` repository (6 commits, 2026-11-26: three automations, a custom skill, redacted transcripts). **It contains no reflection on MCP vs. Skills** ("MCP" and "reflection" appear 0 times). | The README says so plainly and claims no such reflection. It cites only what the lab documents: an unreliable skill-only run (wrong or invented results, actions claimed without tool calls) and the developer's conclusion that the program should do the calculations. These are described as lessons the design applies. It also notes that the lab's proposal to use Hermes for monitoring was not adopted. |
+| 6 | README covers everything without credentials or personal data | Scanned (see below) | — |
+
+**An unverifiable claim was caught before publishing:** the first draft said production uses a *separate* AbuseIPDB key
+from development. That has not been verified (the production key exists only in Render), so it was reworded as a
+recommendation.
+
 ---
 
 ## Roadmap

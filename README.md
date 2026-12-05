@@ -16,7 +16,7 @@ an AI agent can triage alerts, and a reusable Agent Skill that generates securit
 - [Features](#features) · [Tech Stack](#tech-stack) · [Project Structure](#project-structure) · [Local Setup](#local-setup)
 - [Environment Variables](#environment-variables) · [Roles and Permissions](#roles-and-permissions) · [Account Requests](#account-requests) · [CSV Log Format](#csv-log-format)
 - [Detection Logic](#detection-logic) · [IP Reputation (AbuseIPDB)](#ip-reputation-abuseipdb)
-- [MCP Server](#mcp-server-ai-agent-integration) · [Agent Skill](#agent-skill-security-findings-reports)
+- [MCP Server](#mcp-server-ai-agent-integration) · [Agent Skill](#agent-skill-security-findings-reports) · [MCP Server vs. Agent Skill](#mcp-server-vs-agent-skill)
 - [Production Configuration](#production-configuration) · [Security Notes](#security-notes) · [Testing](#testing)
 - [AI-Assisted Development](#ai-assisted-development)
 
@@ -203,6 +203,23 @@ Settings: `REGISTRATION_MAX_ATTEMPTS_PER_HOUR`, `REGISTRATION_MAX_ACCOUNTS_PER_D
 
 ## CSV Log Format
 
+**Selected upload format: CSV.** The monitor ingests firewall connection logs as comma-separated values. CSV was chosen
+because firewalls, SIEMs and spreadsheet tools can all export it; Python's standard `csv` module parses it with no extra
+dependency; every row can be validated field by field; and the synthetic lab data can be generated and reviewed as plain
+text. Other formats (syslog, JSON, PCAP) are not accepted.
+
+**How the parser works** (`monitor/parsers.py`):
+1. **File-level checks before reading any row:** `.csv` extension; size limit enforced while the upload streams in and
+   again on the bytes read; UTF-8 encoding (an Excel byte-order mark is tolerated); no binary content; required columns
+   present (header names are case-insensitive and in any order); and a SHA-256 fingerprint, so the same file can't be
+   imported twice even if renamed.
+2. **Row-level validation:** each field is checked against the rules below. An invalid row is skipped and reported with
+   its line number (for example `Line 4: invalid timestamp "yesterday"`); valid rows are still imported. Up to 50 errors
+   are stored, together with the true rejected count.
+3. **Atomic import:** valid rows are bulk-inserted in one database transaction together with the upload record, and the
+   **detection rules run in the same transaction**. An import therefore never ends up half-done or with events but no
+   findings.
+
 | Column | Required | Rules |
 |---|---|---|
 | `timestamp` | yes | ISO 8601, e.g. `2026-12-01T14:03:22Z`. Naive times are treated as UTC. |
@@ -246,6 +263,29 @@ How it works:
 - **The brute-force rule groups by target port**, so a port scan, which touches each port once, does not
   also trigger it.
 
+**Port-scan detection in detail.** Events are grouped by (source IP, target IP) and sorted by time. A 5-minute window
+slides over each group while a running count of **distinct destination ports** is kept, adding ports as events enter the
+window and removing them as they leave. When a window reaches **20 or more distinct ports**, the events inside it become
+the finding's evidence. The finding records the peak port count, how many attempts were denied or dropped, and its first
+and last seen times. In the synthetic data, 198.51.100.66 probes 40 ports on 10.10.0.5 in under two minutes and is
+reported as a *possible* port scan (High, Suspicious).
+
+### Why firewall logs cannot detect failed logins
+
+A firewall log records **connections**: who connected to which IP and port, with what protocol, whether the firewall
+allowed or denied it, and how many bytes were sent. It does **not** record what happened inside an allowed connection.
+As a result:
+- **A failed login is invisible.** If the firewall *allows* an SSH or RDP connection and the password is wrong, the log
+  shows an ordinary allowed connection. Authentication failures are recorded by the service itself (for example
+  `/var/log/auth.log` for SSH, or the Windows Security event log for RDP), not by the firewall.
+- **"Repeated denied connections" is not the same as "failed logins".** The brute-force rule counts attempts the
+  **firewall blocked**, so it is reported as a *potential* brute-force attempt. Those attempts never reached a login
+  prompt.
+- **A successful login after guessing is also invisible.** The log can't show whether an attacker eventually got in,
+  which is why every brute-force finding recommends checking the target's authentication logs.
+- Detecting real failed and successful logins would require ingesting authentication logs, which is outside this
+  project's CSV firewall-log scope.
+
 ### Suspicious activity vs. confirmed attacks
 
 Every automated finding has the verdict **Suspicious activity**. Its title uses hedged wording
@@ -271,13 +311,19 @@ False Positive) tracks the workflow; the verdict tracks what the activity actual
 
 The **IP Reputation** page and each finding's page show AbuseIPDB data for public IP addresses.
 
+- **API limits** (AbuseIPDB's pricing page and API documentation, checked 2026-12-05): the free plan allows
+  **1,000 check and report requests per day** (the pricing page gives one combined figure). Exceeding it returns
+  **HTTP 429**, and responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (an epoch
+  timestamp) and `Retry-After`. AbuseIPDB does not publish the reset time of day. `maxAgeInDays` must be between 1 and
+  365; this project sends `ABUSEIPDB_MAX_AGE_DAYS` (default 90, clamped to that range).
 - **Lookups are manual only.** An Analyst or Lead Analyst clicks **Check reputation**. Uploading logs and
-  viewing findings never call the API, which conserves the free-tier quota of 1,000 checks per day and
-  avoids sending addresses to a third party without a decision.
+  viewing findings never call the API. This conserves the daily quota and avoids sending addresses to a third party
+  without a decision.
 - **Only public unicast addresses are sent.** Private (RFC 1918), loopback, link-local, documentation
   (RFC 5737 / 3849), reserved and multicast addresses are refused before any request. They are labelled
   "not sent to AbuseIPDB". All of the synthetic sample data falls in these ranges.
-- **Caching.** Results are stored in the `IPReputation` table and reused for `ABUSEIPDB_CACHE_HOURS`.
+- **Caching (24 hours, in PostgreSQL).** Results are stored in the `IPReputation` table in PostgreSQL and reused for
+  `ABUSEIPDB_CACHE_HOURS` (default **24**) before a new lookup is made.
   "Ignore cached result" or "Refresh reputation" forces a new lookup. Viewers can see cached results.
 - **Rate limits.** On HTTP 429, or when a response reports `X-RateLimit-Remaining: 0`, all lookups pause
   until `Retry-After` or `X-RateLimit-Reset` (capped at 24 hours). A banner shows when lookups resume,
@@ -290,11 +336,12 @@ The **IP Reputation** page and each finding's page show AbuseIPDB data for publi
   activity. A score of 0 does not mean "no reports": AbuseIPDB suppresses the score for allowlisted
   addresses (8.8.8.8 scores 0 with more than 240 reports), so the report count and allowlist flag are
   shown alongside the score.
-- **Credential handling.** The API key is read from the environment, sent only in the `Key` request
-  header, and never logged, displayed or stored.
-- **Deployment note.** The rate-limit pause is kept in Django's cache, which by default lives in each
-  server process's memory. With several worker processes, configure a shared cache (database or Redis)
-  so the pause applies to all of them (Phase 6).
+- **Credential handling.** The API key is read only from the `ABUSEIPDB_API_KEY` environment variable (`.env`
+  locally, which is git-ignored; Render's environment settings in production). It is sent only in the `Key` request
+  header and never logged, displayed, stored or committed; tests check that it never appears in log messages, errors or
+  pages. Production's key is set only in Render's environment; using a key separate from development is recommended, so the two quotas and revocations are independent.
+- **Shared rate-limit pause.** The pause is stored in Django's PostgreSQL-backed database cache, so every Gunicorn
+  worker respects it.
 
 ## MCP Server (AI Agent Integration)
 
@@ -412,6 +459,49 @@ Evidence is in [`docs/acceptance-test/`](docs/acceptance-test/README.md).
 | No findings modified (snapshots identical, 0 audit entries before and after) | ✅ |
 | No AbuseIPDB requests (`check_ip_reputation` never loaded or called; cache unchanged) | ✅ |
 
+## MCP Server vs. Agent Skill
+
+The two are deliberately separate, with different jobs:
+
+| | MCP server (`monitor/mcp_server.py`, `monitor/mcp_tools.py`) | Agent Skill (`.claude/skills/security-findings-report/`) |
+|---|---|---|
+| **What it is** | Code: a set of typed **tools** that give an AI agent controlled access to the application | Instructions: a reusable **procedure** (`SKILL.md`), a report template and a checker script |
+| **Answers** | *What can the agent do, with which data?* | *How should a findings report be produced?* |
+| **Contains** | Database queries, permission checks, input validation, AbuseIPDB calls, audited status changes, report storage | Scope rules, writing rules (suspicious vs. confirmed, cite IDs, UTC), the report structure, `check_report.py` |
+| **Enforces** | Rules that hold **no matter what the agent is told**: the `mcp-agent` account is an Analyst, can't confirm attacks, must explain status changes, and private IPs are never sent | Report quality: required sections, accurate verdicts, no overclaiming, no secrets. Pre-approves only the three read-only tools. |
+| **Reusable by** | Any MCP client and any prompt (triage, questions, reports) | Any request for a findings report, in any project that connects this MCP server |
+| **Runs** | Locally over stdio; never connected to production | Inside Claude Code, calling the MCP tools |
+
+**Why separate them:**
+- **Facts come from code, not from the model.** Counts, timestamps, IPs and reputation scores are computed by the
+  application and returned by tools, so a report can only cite real data. `save_report` rejects finding IDs that don't
+  exist, and the checker rejects reports that overstate a verdict.
+- **Security doesn't depend on the agent following instructions.** Even if a skill were wrong or ignored, the MCP layer
+  would still refuse to confirm attacks, still audit every change, and still never send private IPs to AbuseIPDB.
+- **Each can change independently.** The report procedure can be improved without touching database code, and the tools
+  serve other tasks as well as reports.
+
+**Evidence that it works:** a 21/21-check evaluation and a live acceptance test in a fresh Claude Code session
+(`docs/acceptance-test/`). The skill used only read-only tools plus `save_report`, findings were unchanged, and no
+AbuseIPDB request was made.
+
+### Relationship to the Hermes Lab
+
+An earlier course lab, the Hermes Lab (public repository
+[`Hstokes-coder/hermeslabHosiaStokes`](https://github.com/Hstokes-coder/hermeslabHosiaStokes), committed 2026-11-26),
+built a custom `security-log-analyzer` skill and recorded three automation runs with redacted transcripts. That lab does
+**not** include a reflection comparing MCP servers with skills, and this project does not claim one. Its documented
+results do, however, bear directly on the design above:
+- The lab's skill was loaded, but the agent produced wrong, incomplete or invented results, and several times reported
+  actions **without calling any tool**. The final numbers had to be entered and verified manually.
+- The lab concluded that *the program should do the calculations, so results don't depend on an agent's own math*, and
+  described skills as *turning repeatable checks into reusable instructions*.
+
+This project applies those lessons. Data access and every calculation live in tested application code behind MCP tools.
+The skill only describes the procedure. A deterministic checker, tool-call logs and database snapshots verify the
+output instead of trusting the agent's claims. The Hermes Lab's proposal to use Hermes for ongoing monitoring was not
+adopted; the final project uses Claude Code with a local MCP server.
+
 ## Production Configuration
 
 Run in production with `DJANGO_DEBUG=False` and `gunicorn -c gunicorn.conf.py config.wsgi` behind a reverse proxy
@@ -446,6 +536,15 @@ Live at **https://network-security-monitor-6dim.onrender.com**: Render Free (web
 | Functional tests | T1 partial and duplicate CSV upload · T2 status change with audit trail · T3 AbuseIPDB live lookup, private-IP refusal and cache hit · T4 Reports empty state and 404 · T5 account request → Viewer approval → 403 on upload |
 | Data | Synthetic lab data only; the MCP server stays local and never connects to production |
 | Backup | Private, git-ignored `pg_dump`; restore-tested |
+
+**Demonstration data: synthetic only.** Production contains exactly what was loaded for the demonstration:
+- `sample_data/lab_network_logs.csv` (384 events) and `sample_data/lab_network_logs_with_errors.csv` (7 rows, 2 valid).
+  Both were generated by `sample_data/generate_lab_logs.py` with a fixed seed. Every address is in the private lab range
+  10.10.0.0/24 or the RFC 5737 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), which are never
+  routed on the internet.
+- No real network traffic was captured, uploaded or analyzed.
+- The single live AbuseIPDB lookup was for **8.8.8.8** (Google Public DNS), to verify the production API key. That is a
+  reputation query about a well-known public service, not traffic data.
 
 **Professor access:** request an account at `https://network-security-monitor-6dim.onrender.com/accounts/register/`; the developer approves it as **Viewer** (read-only).
 
