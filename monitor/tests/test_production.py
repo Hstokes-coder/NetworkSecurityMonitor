@@ -1,6 +1,7 @@
 """Phase 6 production hardening: login lockout, client IP, shared cache, CSP, cookies, static files, DATABASE_URL."""
 
 import threading
+from unittest import mock
 import time
 
 from django.core.cache import cache
@@ -246,3 +247,32 @@ class NeonAdminGuardTests(TestCase):
                              env=env, capture_output=True, text=True)
         self.assertEqual(bad.returncode, 1)
         self.assertIn('not found', bad.stderr)
+
+
+class ProxyDiagnosticTests(TestCase):
+    """TEMPORARY: the gunicorn.conf.py diagnostic must never log secret values."""
+
+    def test_diagnostic_logs_names_and_count_only(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('gconf', BASE_DIR / 'gunicorn.conf.py')
+        gconf = importlib.util.module_from_spec(spec); spec.loader.exec_module(gconf)
+        secrets_env = {'DATABASE_URL': 'postgres://u:SUPERSECRETPW@h/db', 'DJANGO_SECRET_KEY': 'SECRETKEYVALUE123',
+                       'ABUSEIPDB_API_KEY': 'APIKEYVALUE456', 'DJANGO_CSRF_TRUSTED_ORIGINS': 'https://origin-value.example',
+                       'DJANGO_TRUSTED_PROXY_COUNT': '3', 'MY_PROXY_TOKEN': 'PROXYSECRET789'}
+        with mock.patch.dict(os.environ, secrets_env):
+            line = gconf._proxy_env_diagnostic()
+        for value in ['SUPERSECRETPW', 'SECRETKEYVALUE123', 'APIKEYVALUE456', 'origin-value', 'PROXYSECRET789']:
+            self.assertNotIn(value, line)
+        self.assertIn("'DJANGO_TRUSTED_PROXY_COUNT'", line)
+        self.assertIn("'MY_PROXY_TOKEN'", line)             # names are shown...
+        self.assertIn("raw='3'", line)                      # ...and only this one value
+
+    def test_hidden_characters_in_names_are_visible(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location('gconf', BASE_DIR / 'gunicorn.conf.py')
+        gconf = importlib.util.module_from_spec(spec); spec.loader.exec_module(gconf)
+        with mock.patch.dict(os.environ, {'DJANGO_TRUSTED_PROXY_COUNT​': '3'}, clear=False):
+            os.environ.pop('DJANGO_TRUSTED_PROXY_COUNT', None)
+            line = gconf._proxy_env_diagnostic()
+        self.assertIn('\\u200b', line)
+        self.assertIn('raw=MISSING', line)
