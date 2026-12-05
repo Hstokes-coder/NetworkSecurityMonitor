@@ -27,28 +27,3 @@ errorlog = '-'
 # Don't log query strings (they can contain search terms and IPs). Log the X-Forwarded-For chain so the
 # number of trusted proxies (DJANGO_TRUSTED_PROXY_COUNT) can be verified on the host.
 access_log_format = '%(h)s xff="%({x-forwarded-for}i)s" "%(m)s %(U)s" %(s)s %(B)s %(M)sms'
-
-
-# ---------------------------------------------------------------------------
-# TEMPORARY DIAGNOSTIC (remove once the proxy-count issue is resolved).
-# Logs only: the NAMES of environment variables containing PROXY/TRUSTED
-# (repr() exposes hidden characters), the raw value of DJANGO_TRUSTED_PROXY_COUNT
-# (a non-secret number), and Django's effective TRUSTED_PROXY_COUNT per worker.
-# Never logs any other value.
-# ---------------------------------------------------------------------------
-
-def _proxy_env_diagnostic():
-    names = sorted(k for k in os.environ if 'PROXY' in k.upper() or 'TRUSTED' in k.upper())
-    raw = os.environ.get('DJANGO_TRUSTED_PROXY_COUNT')
-    return (f'NSM-DIAG env names={[repr(n) for n in names]} '
-            f'DJANGO_TRUSTED_PROXY_COUNT raw={repr(raw)[:12] if raw is not None else "MISSING"}')
-
-
-def on_starting(server):
-    server.log.info(_proxy_env_diagnostic())
-
-
-def post_worker_init(worker):
-    from django.conf import settings
-    worker.log.info('NSM-DIAG worker pid=%s effective settings.TRUSTED_PROXY_COUNT=%r',
-                    worker.pid, getattr(settings, 'TRUSTED_PROXY_COUNT', 'UNSET'))
